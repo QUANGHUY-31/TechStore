@@ -1,0 +1,17 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build
+[Bb]in/
+[Oo]bj/
+
+# Cấu hình riêng trên mỗi máy
+appsettings.Development.json
+.env
+
+# File database và log
+*.mdf
+*.ldf
+*.log
