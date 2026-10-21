@@ -16,6 +16,8 @@ namespace TechStoreWebApi.Services.Implementations
     public class AuthService : IAuthService
     {
         private const string CustomerRoleName = "CUSTOMER";
+        private const string RefreshTokenType = "refresh";
+        private const string TokenTypeClaimName = "token_type";
 
         private readonly IUserRepository _userRepository;
         private readonly IPasswordHasher<User> _passwordHasher;
@@ -31,7 +33,7 @@ namespace TechStoreWebApi.Services.Implementations
             _jwtSettings = jwtOptions.Value;
         }
 
-        public async Task<AuthResponse> RegisterAsync(
+        public async Task<AuthenticationTokens> RegisterAsync(
             RegisterRequest request,
             CancellationToken cancellationToken = default)
         {
@@ -76,10 +78,10 @@ namespace TechStoreWebApi.Services.Implementations
             await _userRepository.AddAsync(user, cancellationToken);
             await _userRepository.SaveChangesAsync(cancellationToken);
 
-            return CreateAuthResponse(user, new[] { customerRole.Name });
+            return CreateAuthenticationTokens(user, new[] { customerRole.Name });
         }
 
-        public async Task<AuthResponse> LoginAsync(
+        public async Task<AuthenticationTokens> LoginAsync(
             LoginRequest request,
             CancellationToken cancellationToken = default)
         {
@@ -113,14 +115,51 @@ namespace TechStoreWebApi.Services.Implementations
 
             await _userRepository.SaveChangesAsync(cancellationToken);
 
-            return CreateAuthResponse(user, roles);
+            return CreateAuthenticationTokens(user, roles);
         }
 
-        private AuthResponse CreateAuthResponse(User user, IReadOnlyCollection<string> roles)
+        public async Task<AuthenticationTokens> RefreshAsync(
+            string refreshToken,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = ValidateRefreshToken(refreshToken);
+            var user = await _userRepository.GetByIdWithRolesAsync(userId, cancellationToken);
+
+            if (user is null || user.Status != UserStatus.Active)
+            {
+                throw new UnauthorizedAccessException("Tài khoản hiện không thể làm mới phiên đăng nhập.");
+            }
+
+            var roles = user.UserRoles
+                .Select(userRole => userRole.Role.Name)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            if (roles.Length == 0)
+            {
+                throw new UnauthorizedAccessException("Tài khoản chưa được gán role.");
+            }
+
+            return CreateAuthenticationTokens(user, roles);
+        }
+
+        public Task LogoutAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Access/refresh tokens are stateless and no revocation store exists in the current schema.
+            // The controller removes the refresh-token cookie from the current client.
+            return Task.CompletedTask;
+        }
+
+        private AuthenticationTokens CreateAuthenticationTokens(
+            User user,
+            IReadOnlyCollection<string> roles)
         {
             ValidateJwtSettings();
 
-            var expiresAtUtc = DateTime.UtcNow.AddMinutes(_jwtSettings.AccessTokenExpirationMinutes);
+            var accessTokenExpiresAtUtc = DateTime.UtcNow.AddMinutes(
+                _jwtSettings.AccessTokenExpirationMinutes);
             var claims = new List<Claim>
             {
                 new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -132,27 +171,99 @@ namespace TechStoreWebApi.Services.Implementations
 
             claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
-            var signingCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Key)),
+            var accessTokenSigningCredentials = new SigningCredentials(
+                CreateSymmetricSecurityKey(_jwtSettings.Key),
                 SecurityAlgorithms.HmacSha256);
 
-            var token = new JwtSecurityToken(
+            var accessToken = new JwtSecurityToken(
                 issuer: _jwtSettings.Issuer,
                 audience: _jwtSettings.Audience,
                 claims: claims,
                 notBefore: DateTime.UtcNow,
-                expires: expiresAtUtc,
-                signingCredentials: signingCredentials);
+                expires: accessTokenExpiresAtUtc,
+                signingCredentials: accessTokenSigningCredentials);
 
-            return new AuthResponse
+            var refreshTokenExpiresAtUtc = DateTime.UtcNow.AddDays(
+                _jwtSettings.RefreshTokenExpirationDays);
+            var refreshTokenClaims = new List<Claim>
             {
-                AccessToken = new JwtSecurityTokenHandler().WriteToken(token),
-                ExpiresAtUtc = expiresAtUtc,
-                UserId = user.Id,
-                Email = user.Email,
-                FullName = user.FullName,
-                Roles = roles
+                new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                new(TokenTypeClaimName, RefreshTokenType)
             };
+
+            var refreshToken = new JwtSecurityToken(
+                issuer: _jwtSettings.Issuer,
+                audience: _jwtSettings.Audience,
+                claims: refreshTokenClaims,
+                notBefore: DateTime.UtcNow,
+                expires: refreshTokenExpiresAtUtc,
+                signingCredentials: new SigningCredentials(
+                    CreateSymmetricSecurityKey(_jwtSettings.RefreshTokenKey),
+                    SecurityAlgorithms.HmacSha256));
+
+            return new AuthenticationTokens
+            {
+                Response = new AuthResponse
+                {
+                    AccessToken = new JwtSecurityTokenHandler().WriteToken(accessToken),
+                    ExpiresAtUtc = accessTokenExpiresAtUtc,
+                    UserId = user.Id,
+                    Email = user.Email,
+                    FullName = user.FullName,
+                    Roles = roles
+                },
+                RefreshToken = new JwtSecurityTokenHandler().WriteToken(refreshToken),
+                RefreshTokenExpiresAtUtc = refreshTokenExpiresAtUtc
+            };
+        }
+
+        private Guid ValidateRefreshToken(string refreshToken)
+        {
+            if (string.IsNullOrWhiteSpace(refreshToken))
+            {
+                throw new UnauthorizedAccessException("Refresh token không hợp lệ.");
+            }
+
+            try
+            {
+                var tokenHandler = new JwtSecurityTokenHandler();
+                var principal = tokenHandler.ValidateToken(
+                    refreshToken,
+                    new TokenValidationParameters
+                    {
+                        ValidateIssuerSigningKey = true,
+                        IssuerSigningKey = CreateSymmetricSecurityKey(_jwtSettings.RefreshTokenKey),
+                        ValidateIssuer = true,
+                        ValidIssuer = _jwtSettings.Issuer,
+                        ValidateAudience = true,
+                        ValidAudience = _jwtSettings.Audience,
+                        ValidateLifetime = true,
+                        ClockSkew = TimeSpan.Zero
+                    },
+                    out _);
+
+                var tokenType = principal.FindFirst(TokenTypeClaimName)?.Value;
+                var userIdValue = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                    ?? principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+                if (!string.Equals(tokenType, RefreshTokenType, StringComparison.Ordinal) ||
+                    !Guid.TryParse(userIdValue, out var userId))
+                {
+                    throw new UnauthorizedAccessException("Refresh token không hợp lệ.");
+                }
+
+                return userId;
+            }
+            catch (SecurityTokenException)
+            {
+                throw new UnauthorizedAccessException("Refresh token không hợp lệ hoặc đã hết hạn.");
+            }
+            catch (ArgumentException)
+            {
+                throw new UnauthorizedAccessException("Refresh token không hợp lệ.");
+            }
         }
 
         private void ValidateJwtSettings()
@@ -160,11 +271,18 @@ namespace TechStoreWebApi.Services.Implementations
             if (string.IsNullOrWhiteSpace(_jwtSettings.Issuer) ||
                 string.IsNullOrWhiteSpace(_jwtSettings.Audience) ||
                 _jwtSettings.AccessTokenExpirationMinutes <= 0 ||
-                Encoding.UTF8.GetByteCount(_jwtSettings.Key) < 32)
+                _jwtSettings.RefreshTokenExpirationDays <= 0 ||
+                Encoding.UTF8.GetByteCount(_jwtSettings.Key) < 32 ||
+                Encoding.UTF8.GetByteCount(_jwtSettings.RefreshTokenKey) < 32)
             {
                 throw new InvalidOperationException(
-                    "Cấu hình JWT không hợp lệ. Jwt:Key phải có ít nhất 32 byte.");
+                    "Cấu hình JWT không hợp lệ. Jwt:Key và Jwt:RefreshTokenKey phải có ít nhất 32 byte.");
             }
+        }
+
+        private static SymmetricSecurityKey CreateSymmetricSecurityKey(string key)
+        {
+            return new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
         }
 
         private static string NormalizeEmail(string email)

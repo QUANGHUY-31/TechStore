@@ -6,9 +6,11 @@ using TechStoreWebApi.Services.Interfaces;
 namespace TechStoreWebApi.Controllers
 {
     [ApiController]
-    [Route("api/auth")]
+    [Route("api/auth/v1")]
     public class AuthController : ControllerBase
     {
+        private const string RefreshTokenCookieName = "techstore.refresh_token";
+
         private readonly IAuthService _authService;
         private readonly ICurrentUserService _currentUserService;
 
@@ -32,8 +34,9 @@ namespace TechStoreWebApi.Controllers
             try
             {
                 var response = await _authService.RegisterAsync(request, cancellationToken);
+                AppendRefreshTokenCookie(response);
 
-                return Created(string.Empty, response);
+                return Created(string.Empty, response.Response);
             }
             catch (InvalidOperationException exception)
             {
@@ -58,8 +61,9 @@ namespace TechStoreWebApi.Controllers
             try
             {
                 var response = await _authService.LoginAsync(request, cancellationToken);
+                AppendRefreshTokenCookie(response);
 
-                return Ok(response);
+                return Ok(response.Response);
             }
             catch (UnauthorizedAccessException exception)
             {
@@ -70,6 +74,46 @@ namespace TechStoreWebApi.Controllers
                     Status = StatusCodes.Status401Unauthorized
                 });
             }
+        }
+
+        [AllowAnonymous]
+        [HttpPost("refresh")]
+        [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        public async Task<ActionResult<AuthResponse>> Refresh(CancellationToken cancellationToken)
+        {
+            var refreshToken = Request.Cookies[RefreshTokenCookieName];
+
+            try
+            {
+                var response = await _authService.RefreshAsync(refreshToken ?? string.Empty, cancellationToken);
+                AppendRefreshTokenCookie(response);
+
+                return Ok(response.Response);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                DeleteRefreshTokenCookie();
+
+                return Unauthorized(new ProblemDetails
+                {
+                    Title = "Không thể làm mới phiên đăng nhập.",
+                    Detail = exception.Message,
+                    Status = StatusCodes.Status401Unauthorized
+                });
+            }
+        }
+
+        [Authorize]
+        [HttpPost("logout")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+        {
+            await _authService.LogoutAsync(cancellationToken);
+            DeleteRefreshTokenCookie();
+
+            return NoContent();
         }
 
         [Authorize]
@@ -91,6 +135,29 @@ namespace TechStoreWebApi.Controllers
                     .Where(claim => claim.Type == System.Security.Claims.ClaimTypes.Role)
                     .Select(claim => claim.Value)
                     .ToArray()
+            });
+        }
+
+        private void AppendRefreshTokenCookie(AuthenticationTokens tokens)
+        {
+            Response.Cookies.Append(RefreshTokenCookieName, tokens.RefreshToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Strict,
+                Path = "/api/auth/v1",
+                Expires = new DateTimeOffset(tokens.RefreshTokenExpiresAtUtc)
+            });
+        }
+
+        private void DeleteRefreshTokenCookie()
+        {
+            Response.Cookies.Delete(RefreshTokenCookieName, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Strict,
+                Path = "/api/auth/v1"
             });
         }
     }

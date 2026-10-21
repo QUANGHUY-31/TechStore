@@ -33,6 +33,17 @@ namespace TechStoreWebApi.Repositories.Implementations
                 .SingleOrDefaultAsync(user => user.Email == email, cancellationToken);
         }
 
+        public Task<User?> GetByIdWithRolesAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            return _dbContext.Users
+                .AsNoTracking()
+                .Include(user => user.UserRoles)
+                    .ThenInclude(userRole => userRole.Role)
+                .SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+        }
+
         public Task<Role?> GetRoleByNameAsync(
             string roleName,
             CancellationToken cancellationToken = default)

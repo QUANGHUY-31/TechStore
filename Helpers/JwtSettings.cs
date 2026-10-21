@@ -10,6 +10,10 @@ namespace TechStoreWebApi.Helpers
 
         public string Key { get; set; } = string.Empty;
 
-        public int AccessTokenExpirationMinutes { get; set; } = 60;
+        public int AccessTokenExpirationMinutes { get; set; } = 15;
+
+        public string RefreshTokenKey { get; set; } = string.Empty;
+
+        public int RefreshTokenExpirationDays { get; set; } = 7;
     }
 }

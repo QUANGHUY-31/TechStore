@@ -4,12 +4,18 @@ namespace TechStoreWebApi.Services.Interfaces
 {
     public interface IAuthService
     {
-        Task<AuthResponse> RegisterAsync(
+        Task<AuthenticationTokens> RegisterAsync(
             RegisterRequest request,
             CancellationToken cancellationToken = default);
 
-        Task<AuthResponse> LoginAsync(
+        Task<AuthenticationTokens> LoginAsync(
             LoginRequest request,
             CancellationToken cancellationToken = default);
+
+        Task<AuthenticationTokens> RefreshAsync(
+            string refreshToken,
+            CancellationToken cancellationToken = default);
+
+        Task LogoutAsync(CancellationToken cancellationToken = default);
     }
 }
