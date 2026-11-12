@@ -10,6 +10,7 @@ using TechStoreWebApi.Models.Entities.Identity;
 using TechStoreWebApi.Models.Enums;
 using TechStoreWebApi.Repositories.Interfaces;
 using TechStoreWebApi.Services.Interfaces;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Services.Implementations
 {
@@ -158,7 +159,7 @@ namespace TechStoreWebApi.Services.Implementations
         {
             ValidateJwtSettings();
 
-            var accessTokenExpiresAtUtc = DateTime.UtcNow.AddMinutes(
+            var accessTokenExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(
                 _jwtSettings.AccessTokenExpirationMinutes);
             var claims = new List<Claim>
             {
@@ -180,10 +181,10 @@ namespace TechStoreWebApi.Services.Implementations
                 audience: _jwtSettings.Audience,
                 claims: claims,
                 notBefore: DateTime.UtcNow,
-                expires: accessTokenExpiresAtUtc,
+                expires: accessTokenExpiresAtUtc.UtcDateTime,
                 signingCredentials: accessTokenSigningCredentials);
 
-            var refreshTokenExpiresAtUtc = DateTime.UtcNow.AddDays(
+            var refreshTokenExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(
                 _jwtSettings.RefreshTokenExpirationDays);
             var refreshTokenClaims = new List<Claim>
             {
@@ -198,25 +199,19 @@ namespace TechStoreWebApi.Services.Implementations
                 audience: _jwtSettings.Audience,
                 claims: refreshTokenClaims,
                 notBefore: DateTime.UtcNow,
-                expires: refreshTokenExpiresAtUtc,
+                expires: refreshTokenExpiresAtUtc.UtcDateTime,
                 signingCredentials: new SigningCredentials(
                     CreateSymmetricSecurityKey(_jwtSettings.RefreshTokenKey),
                     SecurityAlgorithms.HmacSha256));
 
-            return new AuthenticationTokens
-            {
-                Response = new AuthResponse
-                {
-                    AccessToken = new JwtSecurityTokenHandler().WriteToken(accessToken),
-                    ExpiresAtUtc = accessTokenExpiresAtUtc,
-                    UserId = user.Id,
-                    Email = user.Email,
-                    FullName = user.FullName,
-                    Roles = roles
-                },
-                RefreshToken = new JwtSecurityTokenHandler().WriteToken(refreshToken),
-                RefreshTokenExpiresAtUtc = refreshTokenExpiresAtUtc
-            };
+            return new AuthenticationTokens(
+                new AuthResponse(
+                    new JwtSecurityTokenHandler().WriteToken(accessToken),
+                    "Bearer",
+                    accessTokenExpiresAtUtc,
+                    new UserSummaryDto(user.Id, user.Email, user.FullName, roles)),
+                new JwtSecurityTokenHandler().WriteToken(refreshToken),
+                refreshTokenExpiresAtUtc);
         }
 
         private Guid ValidateRefreshToken(string refreshToken)

@@ -1,0 +1,48 @@
+@baseUrl = http://localhost:5091
+@customerToken = replace-with-customer-access-token
+@adminToken = replace-with-owner-or-admin-access-token
+@orderId = 00000000-0000-0000-0000-000000000020
+@paymentId = 00000000-0000-0000-0000-000000000030
+
+### Initiate a COD payment for the current customer's pending order
+POST {{baseUrl}}/api/v1/payments/initiate
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{orderId}}",
+  "method": 1
+}
+
+### List payments for an order owned by the current customer
+GET {{baseUrl}}/api/v1/payments/order/{{orderId}}
+Authorization: Bearer {{customerToken}}
+Accept: application/json
+
+### View a payment and its events (OWNER/ADMIN)
+GET {{baseUrl}}/api/v1/payments/{{paymentId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Confirm COD collection after the order is delivered (OWNER/ADMIN/SHIPPER)
+POST {{baseUrl}}/api/v1/payments/{{paymentId}}/cod/confirm-collected
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "note": "Cash collected at delivery."
+}
+
+### VNPay webhook (signature is HMAC-SHA512 over canonical JSON excluding signature)
+POST {{baseUrl}}/api/v1/payments/webhook/VNPAY
+Content-Type: application/json
+
+{
+  "paymentReference": "PAY-VNPAY-20261110-ABC12345",
+  "providerEventId": "event-0001",
+  "eventType": "PAYMENT_RESULT",
+  "providerTransactionId": "vnp-transaction-0001",
+  "status": "PAID",
+  "amount": "125000.00",
+  "signature": "replace-with-hmac-sha512-signature"
+}

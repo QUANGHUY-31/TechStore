@@ -1,23 +1,23 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace TechStoreWebApi.DTOs.Auth
+namespace TechStoreWebApi.DTOs.Auth;
+
+/// <summary>Information required to register a customer account.</summary>
+public sealed record RegisterRequest
 {
-    public class RegisterRequest
-    {
-        [Required]
-        [StringLength(150)]
-        public string FullName { get; set; } = string.Empty;
+    /// <summary>The user's display name.</summary>
+    [Required, StringLength(150, MinimumLength = 1)]
+    public required string FullName { get; init; }
 
-        [Required]
-        [EmailAddress]
-        [StringLength(254)]
-        public string Email { get; set; } = string.Empty;
+    /// <summary>The user's email address.</summary>
+    [Required, EmailAddress, StringLength(254)]
+    public required string Email { get; init; }
 
-        [StringLength(20)]
-        public string? Phone { get; set; }
+    /// <summary>The user's optional phone number.</summary>
+    [Phone, StringLength(20)]
+    public string? Phone { get; init; }
 
-        [Required]
-        [StringLength(128, MinimumLength = 8)]
-        public string Password { get; set; } = string.Empty;
-    }
+    /// <summary>The user's password, which is hashed before persistence.</summary>
+    [Required, StringLength(128, MinimumLength = 8)]
+    public required string Password { get; init; }
 }

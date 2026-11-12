@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using TechStoreWebApi.DTOs.Auth;
 using TechStoreWebApi.Services.Interfaces;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Controllers
 {
     [ApiController]
-    [Route("api/auth/v1")]
+    [Route("api/v1/auth")]
     public class AuthController : ControllerBase
     {
         private const string RefreshTokenCookieName = "techstore.refresh_token";
@@ -118,24 +120,31 @@ namespace TechStoreWebApi.Controllers
 
         [Authorize]
         [HttpGet("me")]
-        [ProducesResponseType(typeof(CurrentUserResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(UserSummaryDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-        public ActionResult<CurrentUserResponse> GetCurrentUser()
+        public ActionResult<UserSummaryDto> GetCurrentUser()
         {
             if (!_currentUserService.UserId.HasValue)
             {
                 return Unauthorized();
             }
 
-            return Ok(new CurrentUserResponse
+            var email = _currentUserService.Email;
+            var fullName = User.FindFirstValue(ClaimTypes.Name);
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(fullName))
             {
-                UserId = _currentUserService.UserId.Value,
-                Email = _currentUserService.Email,
-                Roles = User.Claims
-                    .Where(claim => claim.Type == System.Security.Claims.ClaimTypes.Role)
+                return Unauthorized();
+            }
+
+            return Ok(new UserSummaryDto(
+                _currentUserService.UserId.Value,
+                email,
+                fullName,
+                User.Claims
+                    .Where(claim => claim.Type == ClaimTypes.Role)
                     .Select(claim => claim.Value)
-                    .ToArray()
-            });
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray()));
         }
 
         private void AppendRefreshTokenCookie(AuthenticationTokens tokens)
@@ -145,8 +154,8 @@ namespace TechStoreWebApi.Controllers
                 HttpOnly = true,
                 Secure = Request.IsHttps,
                 SameSite = SameSiteMode.Strict,
-                Path = "/api/auth/v1",
-                Expires = new DateTimeOffset(tokens.RefreshTokenExpiresAtUtc)
+                Path = "/api/v1/auth",
+                Expires = tokens.RefreshTokenExpiresAtUtc
             });
         }
 
@@ -157,7 +166,7 @@ namespace TechStoreWebApi.Controllers
                 HttpOnly = true,
                 Secure = Request.IsHttps,
                 SameSite = SameSiteMode.Strict,
-                Path = "/api/auth/v1"
+                Path = "/api/v1/auth"
             });
         }
     }

@@ -1,0 +1,44 @@
+@baseUrl = http://localhost:5091
+@customerToken = replace-with-customer-access-token
+@variantId = 00000000-0000-0000-0000-000000000004
+
+### Get or create the current user's cart
+GET {{baseUrl}}/api/v1/cart
+Authorization: Bearer {{customerToken}}
+Accept: application/json
+
+### Add a variant to the cart (existing quantities are combined)
+POST {{baseUrl}}/api/v1/cart/items
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "variantId": "{{variantId}}",
+  "quantity": 1
+}
+
+### Set a variant quantity to a positive value
+PUT {{baseUrl}}/api/v1/cart/items/{{variantId}}
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "quantity": 2
+}
+
+### Set quantity to zero to remove the variant
+PUT {{baseUrl}}/api/v1/cart/items/{{variantId}}
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "quantity": 0
+}
+
+### Remove a variant from the cart
+DELETE {{baseUrl}}/api/v1/cart/items/{{variantId}}
+Authorization: Bearer {{customerToken}}
+
+### Clear all items from the current cart
+DELETE {{baseUrl}}/api/v1/cart/clear
+Authorization: Bearer {{customerToken}}

@@ -1,4 +1,5 @@
 using TechStoreWebApi.DTOs.Auth;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Services.Interfaces
 {

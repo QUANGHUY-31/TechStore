@@ -1,0 +1,13 @@
+using TechStoreWebApi.DTOs.Catalog;
+using TechStoreWebApi.DTOs.Common;
+
+namespace TechStoreWebApi.Services.Interfaces;
+
+public interface IProductImageService
+{
+    Task<PagedResult<ProductImageResponse>> ListAsync(PagedQuery query, Guid? productId, Guid? variantId, CancellationToken cancellationToken);
+    Task<ProductImageResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<ProductImageResponse> CreateAsync(CreateProductImageRequest request, CancellationToken cancellationToken);
+    Task<ProductImageResponse?> UpdateAsync(Guid id, UpdateProductImageRequest request, CancellationToken cancellationToken);
+    Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
+}
