@@ -2,11 +2,11 @@
 {
     public enum InventoryTransactionType
     {
-        Import = 1,
-        Reserve = 2,
-        ReservationRelease = 3,
-        Sale = 4,
-        Return = 5,
-        Adjustment = 6
+        Import = 1, // Nhập kho
+        Reserve = 2, // Đặt hàng
+        ReservationRelease = 3, // Giải phóng đặt hàng
+        Sale = 4, // Bán hàng
+        Return = 5, // Trả hàng
+        Adjustment = 6 // Điều chỉnh
     }
 }

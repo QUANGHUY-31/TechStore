@@ -10,6 +10,20 @@ namespace TechStoreWebApi.Controllers;
 [Route("api/v1/orders")]
 public sealed class OrdersController(IOrderService orderService) : ControllerBase
 {
+    [HttpPost("shipping-fee")]
+    [Authorize]
+    [ProducesResponseType(typeof(ShippingFeeQuoteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<ShippingFeeQuoteResponse>> QuoteShippingFee(
+        [FromBody] CheckoutRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await orderService.QuoteShippingFeeAsync(request, cancellationToken));
+
     [HttpPost("checkout")]
     [Authorize]
     [ProducesResponseType(typeof(OrderDetailResponse), StatusCodes.Status201Created)]

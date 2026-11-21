@@ -1,0 +1,71 @@
+@baseUrl = https://localhost:7283
+@adminToken = replace-with-owner-or-admin-jwt
+@variantId = 00000000-0000-0000-0000-000000000001
+@missingVariantId = 00000000-0000-0000-0000-000000000099
+@orderId = 00000000-0000-0000-0000-000000000010
+
+### Danh sách tồn kho
+GET {{baseUrl}}/api/v1/inventory?pageNumber=1&pageSize=20&searchTerm=phone
+Authorization: Bearer {{adminToken}}
+
+### Lọc tồn kho thấp
+GET {{baseUrl}}/api/v1/inventory/low-stock?pageNumber=1&pageSize=20
+Authorization: Bearer {{adminToken}}
+
+### Chi tiết tồn kho
+GET {{baseUrl}}/api/v1/inventory/{{variantId}}
+Authorization: Bearer {{adminToken}}
+
+### Điều chỉnh tồn kho thành công (dùng số tồn phù hợp với reservation hiện có)
+POST {{baseUrl}}/api/v1/inventory/adjust
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "variantId": "{{variantId}}",
+  "newOnHand": 25,
+  "reason": "Kiểm kê định kỳ"
+}
+
+### Lỗi 400: số tồn âm
+POST {{baseUrl}}/api/v1/inventory/adjust
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "variantId": "{{variantId}}",
+  "newOnHand": -1,
+  "reason": "Dữ liệu không hợp lệ"
+}
+
+### Lỗi 404: không tìm thấy tồn kho
+GET {{baseUrl}}/api/v1/inventory/{{missingVariantId}}
+Authorization: Bearer {{adminToken}}
+
+### Lỗi 409: tồn mới thấp hơn lượng đang giữ (chỉ xảy ra nếu variant có reservation)
+POST {{baseUrl}}/api/v1/inventory/adjust
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "variantId": "{{variantId}}",
+  "newOnHand": 0,
+  "reason": "Kiểm thử xung đột reservation"
+}
+
+### Cập nhật ngưỡng cảnh báo
+PUT {{baseUrl}}/api/v1/inventory/{{variantId}}/low-stock-threshold
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "lowStockThreshold": 5
+}
+
+### Lịch sử biến động kho
+GET {{baseUrl}}/api/v1/inventory/transactions?pageNumber=1&pageSize=20&variantId={{variantId}}&fromDate=2026-01-01T00:00:00Z&toDate=2026-12-31T23:59:59Z&orderId={{orderId}}
+Authorization: Bearer {{adminToken}}
+
+### Danh sách giữ chỗ
+GET {{baseUrl}}/api/v1/inventory/reservations?pageNumber=1&pageSize=20&variantId={{variantId}}&orderId={{orderId}}&status=Active
+Authorization: Bearer {{adminToken}}

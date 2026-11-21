@@ -25,6 +25,9 @@ public sealed class PaymentRepository(AppDbContext dbContext) : IPaymentReposito
     public Task<Order?> GetOrderTrackedAsync(
         Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders
+            .Include(order => order.ShippingAddress)
+            .Include(order => order.Items)
+                .ThenInclude(item => item.Variant)
             .Include(order => order.StatusHistories)
             .Include(order => order.Payments)
             .FirstOrDefaultAsync(order => order.Id == orderId, cancellationToken);

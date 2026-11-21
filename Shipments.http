@@ -1,0 +1,153 @@
+@baseUrl = https://localhost:7283
+@adminToken = replace-with-owner-or-admin-jwt
+@shipperToken = replace-with-shipper-jwt
+@orderReadyToShipId = 00000000-0000-0000-0000-000000000101
+@unpaidOrderId = 00000000-0000-0000-0000-000000000102
+@ghnOrderReadyToShipId = 00000000-0000-0000-0000-000000000103
+@ghnOverrideOrderReadyToShipId = 00000000-0000-0000-0000-000000000104
+@shipmentId = 00000000-0000-0000-0000-000000000201
+@shipmentToCancelId = 00000000-0000-0000-0000-000000000202
+@ghnShipmentToCancelId = 00000000-0000-0000-0000-000000000203
+@trackingCode = TRACK-MANUAL-20261117-REPLACE
+@ghnTrackingCode = replace-with-ghn-tracking-code
+@ghnShopId = 0
+@ghnWebhookSecret = replace-with-secret-configured-in-GHN-webhook-custom-headers
+
+# Configure Ghn:WebhookSecret through User Secrets or environment variables.
+# Register the same value as a custom header in the GHN Developer Portal webhook settings.
+# Replace @ghnShopId with the numeric ShopId before sending the sample callback.
+# Example: dotnet user-secrets set "Ghn:WebhookSecret" "<random-secret-at-least-32-bytes>"
+
+### Tạo vận đơn nội bộ MANUAL cho đơn đã xác nhận/đang đóng gói/sẵn sàng giao
+POST {{baseUrl}}/api/v1/shipments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{orderReadyToShipId}}",
+  "provider": "MANUAL",
+  "serviceCode": "INTERNAL"
+}
+
+### Lỗi 409: không tạo vận đơn khi đơn chưa thanh toán hoặc đã hủy
+POST {{baseUrl}}/api/v1/shipments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{unpaidOrderId}}",
+  "provider": "MANUAL"
+}
+
+### Tạo vận đơn GHN Sandbox; bỏ trống dimensions để tính từ ProductVariant
+POST {{baseUrl}}/api/v1/shipments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{ghnOrderReadyToShipId}}",
+  "provider": "GHN",
+  "requiredNote": "KHONGCHOXEMHANG"
+}
+
+### GHN create with dimensions entered by the operator to override auto-packing
+POST {{baseUrl}}/api/v1/shipments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{ghnOverrideOrderReadyToShipId}}",
+  "provider": "GHN",
+  "requiredNote": "KHONGCHOXEMHANG",
+  "parcelLengthCm": 30,
+  "parcelWidthCm": 20,
+  "parcelHeightCm": 10
+}
+
+### Khách hàng xem các vận đơn của đơn hàng mình sở hữu
+GET {{baseUrl}}/api/v1/shipments/order/{{orderReadyToShipId}}
+Authorization: Bearer {{adminToken}}
+
+### Xem chi tiết vận đơn và lịch sử
+GET {{baseUrl}}/api/v1/shipments/{{shipmentId}}
+Authorization: Bearer {{adminToken}}
+
+### Cập nhật trạng thái PickedUp
+PUT {{baseUrl}}/api/v1/shipments/{{shipmentId}}/status
+Authorization: Bearer {{shipperToken}}
+Content-Type: application/json
+
+{
+  "status": "PickedUp",
+  "providerStatus": "picked",
+  "description": "Shipper đã nhận hàng"
+}
+
+### Cập nhật trạng thái Delivering
+PUT {{baseUrl}}/api/v1/shipments/{{shipmentId}}/status
+Authorization: Bearer {{shipperToken}}
+Content-Type: application/json
+
+{
+  "status": "Delivering",
+  "providerStatus": "delivering",
+  "description": "Đang giao cho người nhận"
+}
+
+### Cập nhật trạng thái Delivered
+PUT {{baseUrl}}/api/v1/shipments/{{shipmentId}}/status
+Authorization: Bearer {{shipperToken}}
+Content-Type: application/json
+
+{
+  "status": "Delivered",
+  "providerStatus": "delivered",
+  "description": "Đã giao hàng thành công"
+}
+
+### Tra cứu công khai bằng mã vận đơn
+GET {{baseUrl}}/api/v1/shipments/tracking/{{trackingCode}}
+
+### Tra cứu GHN qua GHN Sandbox rồi đồng bộ status/history vào hệ thống
+GET {{baseUrl}}/api/v1/shipments/tracking/{{ghnTrackingCode}}
+
+### Admin hủy vận đơn trước khi bàn giao
+POST {{baseUrl}}/api/v1/shipments/{{shipmentToCancelId}}/cancel
+Authorization: Bearer {{adminToken}}
+
+### GHN cancellation uses the configured Ghn:CancelReasonCode
+POST {{baseUrl}}/api/v1/shipments/{{ghnShipmentToCancelId}}/cancel
+Authorization: Bearer {{adminToken}}
+
+### GHN callback; cấu hình cùng custom header name/value trong GHN Webhook
+POST {{baseUrl}}/api/v1/shipments/webhook/GHN
+X-GHN-Webhook-Secret: {{ghnWebhookSecret}}
+Content-Type: application/json
+
+{
+  "ShopID": {{ghnShopId}},
+  "Time": "2026-11-17T08:30:00Z",
+  "OrderCode": "GHN-ORDER-CODE",
+  "ClientOrderCode": "TECHSTORE-ORDER-CODE",
+  "Type": "switch_status",
+  "Description": "Cập nhật trạng thái đơn hàng",
+  "Status": "delivering",
+  "Reason": "",
+  "ReasonCode": "",
+  "CODAmount": 0,
+  "CODTransferDate": null,
+  "Weight": 600,
+  "ConvertedWeight": 800,
+  "Length": 25,
+  "Width": 20,
+  "Height": 8,
+  "PaymentType": 2,
+  "IsPartialReturn": false,
+  "PartialReturnCode": "",
+  "Fee": {},
+  "TotalFee": 0,
+  "Warehouse": "",
+  "ShipperName": "",
+  "ShipperPhone": "",
+  "PodURL": ""
+}

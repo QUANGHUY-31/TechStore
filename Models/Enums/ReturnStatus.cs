@@ -2,11 +2,11 @@
 {
     public enum ReturnStatus
     {
-        Requested = 1,
-        Approved = 2,
-        Rejected = 3,
-        Returning = 4,
-        Received = 5,
-        Completed = 6
+        Requested = 1, // Yêu cầu trả hàng
+        Approved = 2, // Đã duyệt
+        Rejected = 3, // Đã từ chối
+        Returning = 4, // Đang trả hàng
+        Received = 5, // Đã nhận hàng
+        Completed = 6 // Đã hoàn thành
     }
 }

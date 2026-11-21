@@ -5,35 +5,35 @@ namespace TechStoreWebApi.DTOs.Catalog;
 /// <summary>Payload for creating a product variant.</summary>
 public sealed record CreateProductVariantRequest
 {
-    /// <summary>The parent product identifier.</summary>
+    /// <summary>Sản phẩm cha.</summary>
     [Required]
     public Guid ProductId { get; init; }
 
-    /// <summary>The globally unique SKU.</summary>
+    /// <summary>SKU sản phẩm con.</summary>
     [Required, StringLength(100, MinimumLength = 1)]
     public required string Sku { get; init; }
 
-    /// <summary>The variant display name.</summary>
+    /// <summary>Tên hiển thị của biến thể.</summary>
     [Required, StringLength(250, MinimumLength = 1)]
     public required string VariantName { get; init; }
 
-    /// <summary>The selling price.</summary>
+    /// <summary>Giá bán của biến thể con.</summary>
     [Range(typeof(decimal), "0", "9999999999999999")]
     public decimal Price { get; init; }
 
-    /// <summary>The shipping weight in grams.</summary>
+    /// <summary>Trọng lượng của biến thể con.</summary>
     [Range(1, int.MaxValue)]
     public int WeightGrams { get; init; }
 
-    /// <summary>The package length in centimeters.</summary>
+    /// <summary>Chiều dài của gói hàng tính bằng centimeter.</summary>
     [Range(0.01, 99999999.0)]
     public decimal LengthCm { get; init; }
 
-    /// <summary>The package width in centimeters.</summary>
+    /// <summary>Chiều rộng của gói hàng tính bằng centimeter.</summary>
     [Range(0.01, 99999999.0)]
     public decimal WidthCm { get; init; }
 
-    /// <summary>The package height in centimeters.</summary>
+    /// <summary>Chiều cao của gói hàng tính bằng centimeter.</summary>
     [Range(0.01, 99999999.0)]
     public decimal HeightCm { get; init; }
 }
@@ -45,31 +45,31 @@ public sealed record UpdateProductVariantRequest
     [Required, StringLength(100, MinimumLength = 1)]
     public required string Sku { get; init; }
 
-    /// <summary>The variant display name.</summary>
+    /// <summary>Tên hiển thị của biến thể.</summary>
     [Required, StringLength(250, MinimumLength = 1)]
     public required string VariantName { get; init; }
 
-    /// <summary>The selling price.</summary>
+    /// <summary>Giá bán của biến thể con.</summary>
     [Range(typeof(decimal), "0", "9999999999999999")]
     public decimal Price { get; init; }
 
-    /// <summary>The shipping weight in grams.</summary>
+    /// <summary>Trọng lượng của biến thể con.</summary>
     [Range(1, int.MaxValue)]
     public int WeightGrams { get; init; }
 
-    /// <summary>The package length in centimeters.</summary>
+    /// <summary>Chiều dài của gói hàng tính bằng centimeter.</summary>
     [Range(typeof(decimal), "0.01", "99999999")]
     public decimal LengthCm { get; init; }
 
-    /// <summary>The package width in centimeters.</summary>
+    /// <summary>Chiều rộng của gói hàng tính bằng centimeter.</summary>
     [Range(typeof(decimal), "0.01", "99999999")]
     public decimal WidthCm { get; init; }
 
-    /// <summary>The package height in centimeters.</summary>
+    /// <summary>Chiều cao của gói hàng tính bằng centimeter.</summary>
     [Range(typeof(decimal), "0.01", "99999999")]
     public decimal HeightCm { get; init; }
 
-    /// <summary>The variant status.</summary>
+    /// <summary>Trạng thái của biến thể con.</summary>
     [Required, RegularExpression("^(ACTIVE|INACTIVE)$")]
     public required string Status { get; init; }
 }

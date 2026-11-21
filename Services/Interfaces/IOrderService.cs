@@ -5,6 +5,8 @@ namespace TechStoreWebApi.Services.Interfaces;
 
 public interface IOrderService
 {
+    Task<ShippingFeeQuoteResponse> QuoteShippingFeeAsync(
+        CheckoutRequest request, CancellationToken cancellationToken);
     Task<OrderDetailResponse> CheckoutAsync(
         CheckoutRequest request, CancellationToken cancellationToken);
     Task<PagedResult<OrderResponse>> ListMyOrdersAsync(

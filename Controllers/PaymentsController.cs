@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TechStoreWebApi.DTOs.Payment;
 using TechStoreWebApi.Services.Interfaces;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Controllers;
 
@@ -95,4 +96,20 @@ public sealed class PaymentsController(IPaymentService paymentService) : Control
             ? Unauthorized(problem)
             : Conflict(problem);
     }
+
+    [HttpGet("~/api/payment/vnpay-ipn")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(VnPayIpnResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<VnPayIpnResponse>> VnPayIpn(
+        CancellationToken cancellationToken) =>
+        Ok(await paymentService.ProcessVnPayIpnAsync(
+            Request.Query, cancellationToken));
+
+    [HttpGet("~/api/payment/vnpay-return")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(VnPayReturnResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<VnPayReturnResponse>> VnPayReturn(
+        CancellationToken cancellationToken) =>
+        Ok(await paymentService.GetVnPayReturnResultAsync(
+            Request.Query, cancellationToken));
 }

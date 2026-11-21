@@ -4,6 +4,15 @@
 @orderId = 00000000-0000-0000-0000-000000000020
 @addressId = 00000000-0000-0000-0000-000000000010
 
+### Quote GHN shipping fee; COD fee is recalculated when payment is initiated
+POST {{baseUrl}}/api/v1/orders/shipping-fee
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "addressId": "{{addressId}}"
+}
+
 ### Checkout using an address from the current customer's address book
 POST {{baseUrl}}/api/v1/orders/checkout
 Authorization: Bearer {{customerToken}}

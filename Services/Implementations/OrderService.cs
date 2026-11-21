@@ -17,9 +17,44 @@ namespace TechStoreWebApi.Services.Implementations;
 public sealed class OrderService(
     IOrderRepository repository,
     ICurrentUserService currentUserService,
-    IShippingFeeCalculatorService shippingFeeCalculator) : IOrderService
+    IShippingFeeCalculatorService shippingFeeCalculator,
+    IOrderInventoryService orderInventoryService) : IOrderService
 {
     private static readonly TimeSpan PaymentWindow = TimeSpan.FromMinutes(15);
+
+    public async Task<ShippingFeeQuoteResponse> QuoteShippingFeeAsync(
+        CheckoutRequest request,
+        CancellationToken cancellationToken)
+    {
+        var customerId = RequireUserId();
+        ValidateShippingAddressChoice(request);
+        var cart = await repository.GetActiveCartForCheckoutAsync(
+            customerId, cancellationToken)
+            ?? throw new OrderConflictException("Giỏ hàng hiện tại không tồn tại.");
+        if (cart.Items.Count == 0)
+        {
+            throw new OrderConflictException(
+                "Không thể tính phí vận chuyển cho giỏ hàng trống.");
+        }
+
+        var cartItems = cart.Items.ToArray();
+        var shippingAddress = await ResolveShippingAddressAsync(
+            request, customerId, cancellationToken);
+        var subtotal = CreateOrderItems(cartItems).Sum(item => item.LineTotal);
+        var shippingFee = await shippingFeeCalculator.CalculateAsync(
+            CreateShippingFeeRequest(shippingAddress, cartItems), cancellationToken);
+        if (shippingFee < 0)
+        {
+            throw new InvalidOperationException(
+                "Dịch vụ tính phí vận chuyển không được trả về giá trị âm.");
+        }
+
+        return new ShippingFeeQuoteResponse(
+            subtotal,
+            shippingFee,
+            checked(subtotal + shippingFee),
+            IncludesCodFee: false);
+    }
 
     public Task<OrderDetailResponse> CheckoutAsync(
         CheckoutRequest request, CancellationToken cancellationToken) =>
@@ -240,11 +275,13 @@ public sealed class OrderService(
             var changedByUserId = RequireUserId();
             if (targetStatus == OrderStatus.Shipped)
             {
-                ConsumeReservations(order, currentStatus, changedByUserId, now, transactions);
+                transactions.AddRange(orderInventoryService.ConsumeReservations(
+                    order, currentStatus, changedByUserId, now));
             }
             else if (targetStatus == OrderStatus.Returned)
             {
-                RestockReturnedItems(order, changedByUserId, now, transactions);
+                transactions.AddRange(orderInventoryService.RestockReturnedItems(
+                    order, changedByUserId, now));
             }
 
             order.Status = targetStatus;
@@ -371,6 +408,8 @@ public sealed class OrderService(
             address.DistrictCode,
             address.WardCode,
             cartItems.Select(item => new ShippingFeeItem(
+                item.Variant.Product.Name,
+                item.Variant.Sku,
                 item.Quantity,
                 item.Variant.WeightGrams,
                 item.Variant.LengthCm,
@@ -429,83 +468,6 @@ public sealed class OrderService(
         }
 
         return transactions;
-    }
-
-    private static void ConsumeReservations(
-        Order order,
-        OrderStatus currentStatus,
-        Guid changedByUserId,
-        DateTime now,
-        ICollection<InventoryTransaction> transactions)
-    {
-        var activeReservations = order.InventoryReservations
-            .Where(reservation => reservation.Status == ReservationStatus.Active)
-            .ToArray();
-        if (activeReservations.Length != order.Items.Count)
-        {
-            throw new OrderConflictException("Đơn hàng không có đủ reservation đang hoạt động.");
-        }
-
-        foreach (var reservation in activeReservations)
-        {
-            var inventory = reservation.Variant.Inventory
-                ?? throw new OrderConflictException("Không tìm thấy kho của biến thể đã giữ chỗ.");
-            if (inventory.OnHand < reservation.Quantity ||
-                inventory.Reserved < reservation.Quantity)
-            {
-                throw new OrderConflictException(
-                    "Tồn kho không nhất quán khi xác nhận giao hàng.");
-            }
-
-            inventory.OnHand -= reservation.Quantity;
-            inventory.Reserved -= reservation.Quantity;
-            inventory.Version = checked(inventory.Version + 1);
-            inventory.UpdatedAt = now;
-            reservation.Status = ReservationStatus.Consumed;
-            reservation.UpdatedAt = now;
-            transactions.Add(CreateInventoryTransaction(
-                reservation.VariantId,
-                InventoryTransactionType.Sale,
-                -reservation.Quantity,
-                -reservation.Quantity,
-                order.Id,
-                changedByUserId,
-                $"Xuất kho giao đơn hàng ở trạng thái {currentStatus}.",
-                now));
-        }
-    }
-
-    private static void RestockReturnedItems(
-        Order order,
-        Guid changedByUserId,
-        DateTime now,
-        ICollection<InventoryTransaction> transactions)
-    {
-        foreach (var item in order.Items)
-        {
-            var reservation = order.InventoryReservations.FirstOrDefault(
-                candidate => candidate.OrderItemId == item.Id);
-            if (reservation is null || reservation.Status != ReservationStatus.Consumed)
-            {
-                throw new OrderConflictException(
-                    "Không thể hoàn kho vì reservation của đơn hàng chưa được tiêu thụ.");
-            }
-
-            var inventory = reservation.Variant.Inventory
-                ?? throw new OrderConflictException("Không tìm thấy kho của biến thể cần hoàn.");
-            inventory.OnHand = checked(inventory.OnHand + item.Quantity);
-            inventory.Version = checked(inventory.Version + 1);
-            inventory.UpdatedAt = now;
-            transactions.Add(CreateInventoryTransaction(
-                item.VariantId,
-                InventoryTransactionType.Return,
-                item.Quantity,
-                0,
-                order.Id,
-                changedByUserId,
-                "Hoàn kho khi đơn hàng được chuyển sang Returned.",
-                now));
-        }
     }
 
     private static InventoryTransaction CreateInventoryTransaction(
@@ -580,8 +542,9 @@ public sealed class OrderService(
             (OrderStatus.Packing, OrderStatus.ReadyToShip) => true,
             (OrderStatus.ReadyToShip, OrderStatus.Shipped) => true,
             (OrderStatus.Shipped, OrderStatus.Delivered or OrderStatus.DeliveryFailed) => true,
+            (OrderStatus.Shipped, OrderStatus.Returning) => true,
             (OrderStatus.Delivered, OrderStatus.Completed or OrderStatus.Returning) => true,
-            (OrderStatus.DeliveryFailed, OrderStatus.Returned or OrderStatus.Returning) => true,
+            (OrderStatus.DeliveryFailed, OrderStatus.Delivered or OrderStatus.Returned or OrderStatus.Returning) => true,
             (OrderStatus.Returning, OrderStatus.Returned) => true,
             _ => false
         };

@@ -2,16 +2,16 @@
 {
     public enum OrderStatus
     {
-        PendingPayment = 1,
-        Confirmed = 2,
-        Packing = 3,
-        ReadyToShip = 4,
-        Shipped = 5,
-        Delivered = 6,
-        Completed = 7,
-        Cancelled = 8,
-        DeliveryFailed = 9,
-        Returning = 10,
-        Returned = 11
+        PendingPayment = 1, // Chờ thanh toán
+        Confirmed = 2,      // Đã xác nhận
+        Packing = 3,        // Đang giao hàng
+        ReadyToShip = 4,    // Đang giao hàng
+        Shipped = 5,        // Đã giao hàng
+        Delivered = 6,      // Đã nhận hàng
+        Completed = 7,      // Đã hoàn thành
+        Cancelled = 8,      // Đã hủy
+        DeliveryFailed = 9, // Giao hàng thất bại
+        Returning = 10,     // Đang trả hàng
+        Returned = 11       // Đã trả hàng
     }
 }

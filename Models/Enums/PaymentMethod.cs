@@ -2,7 +2,7 @@
 {
     public enum PaymentMethod
     {
-        Cod = 1,
-        Online = 2
+        Cod = 1, //Thanh toán khi nhận hàng
+        Online = 2 //Thanh toán trực tuyến
     }
 }

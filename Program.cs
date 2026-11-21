@@ -26,6 +26,8 @@ builder.Services.AddExceptionHandler<CatalogExceptionHandler>();
 builder.Services.AddExceptionHandler<PaymentExceptionHandler>();
 builder.Services.AddExceptionHandler<OrderExceptionHandler>();
 builder.Services.AddExceptionHandler<CartExceptionHandler>();
+builder.Services.AddExceptionHandler<InventoryExceptionHandler>();
+builder.Services.AddExceptionHandler<ShippingExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -39,6 +41,8 @@ builder.Services.Configure<ShippingFeeSettings>(
     builder.Configuration.GetSection(ShippingFeeSettings.SectionName));
 builder.Services.Configure<VnPaySettings>(
     builder.Configuration.GetSection(VnPaySettings.SectionName));
+builder.Services.Configure<GhnSettings>(
+    builder.Configuration.GetSection(GhnSettings.SectionName));
 
 var jwtSettings = builder.Configuration
     .GetSection(JwtSettings.SectionName)
@@ -74,6 +78,7 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IBrandRepository, BrandRepository>();
@@ -85,6 +90,8 @@ builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<IAddressRepository, AddressRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
+builder.Services.AddScoped<IShipmentRepository, ShipmentRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
@@ -97,9 +104,28 @@ builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IAddressService, AddressService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
-builder.Services.AddScoped<IShippingFeeCalculatorService, ConfiguredShippingFeeCalculatorService>();
+builder.Services.AddScoped<IInventoryService, InventoryService>();
+builder.Services.AddScoped<IShipmentService, ShipmentService>();
+builder.Services.AddScoped<IOrderInventoryService, OrderInventoryService>();
+builder.Services.AddHttpClient<ILocationService, LocationService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddScoped<IShippingFeeCalculatorService>(serviceProvider =>
+    serviceProvider.GetRequiredService<GhnShippingProvider>());
+builder.Services.AddScoped<VnPayPaymentProvider>();
 builder.Services.AddScoped<IPaymentGatewayProvider, CodPaymentProvider>();
-builder.Services.AddScoped<IPaymentGatewayProvider, VnPayPaymentProvider>();
+builder.Services.AddScoped<IPaymentGatewayProvider>(serviceProvider =>
+    serviceProvider.GetRequiredService<VnPayPaymentProvider>());
+builder.Services.AddScoped<IVnPayPaymentProvider>(serviceProvider =>
+    serviceProvider.GetRequiredService<VnPayPaymentProvider>());
+builder.Services.AddScoped<IShippingProvider, ManualShippingProvider>();
+builder.Services.AddHttpClient<GhnShippingProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+builder.Services.AddScoped<IShippingProvider>(serviceProvider =>
+    serviceProvider.GetRequiredService<GhnShippingProvider>());
 builder.Services.AddHostedService<OrderReservationExpirationWorker>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
@@ -132,7 +158,16 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
-
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+    {
+        policy.WithOrigins("http://localhost:5173")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
 var app = builder.Build();
 
 // Cấu hình pipeline HTTP.
@@ -145,6 +180,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseRouting();
+app.UseCors("Frontend");
 
 app.UseAuthentication();
 app.UseAuthorization();

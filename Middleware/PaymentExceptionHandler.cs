@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using TechStoreWebApi.Models.Exceptions;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Middleware;
 
@@ -12,6 +13,17 @@ public sealed class PaymentExceptionHandler(ILogger<PaymentExceptionHandler> log
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (httpContext.Request.Path.Equals("/api/payment/vnpay-ipn") &&
+            exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "VNPAY IPN processing failed.");
+            httpContext.Response.StatusCode = StatusCodes.Status200OK;
+            await httpContext.Response.WriteAsJsonAsync(
+                new VnPayIpnResponse("99", "Unknown error"),
+                cancellationToken);
+            return true;
+        }
+
         var (statusCode, title) = exception switch
         {
             PaymentBadRequestException => (StatusCodes.Status400BadRequest, "Invalid payment request"),

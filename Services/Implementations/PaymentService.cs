@@ -8,6 +8,7 @@ using TechStoreWebApi.Models.Enums;
 using TechStoreWebApi.Models.Exceptions;
 using TechStoreWebApi.Repositories.Interfaces;
 using TechStoreWebApi.Services.Interfaces;
+using TechStoreWebApi.Services.Models;
 
 namespace TechStoreWebApi.Services.Implementations;
 
@@ -15,6 +16,8 @@ public sealed class PaymentService(
     IPaymentRepository repository,
     ICurrentUserService currentUserService,
     IEnumerable<IPaymentGatewayProvider> gatewayProviders,
+    IShippingFeeCalculatorService shippingFeeCalculator,
+    IVnPayPaymentProvider vnPayProvider,
     IHttpContextAccessor httpContextAccessor) : IPaymentService
 {
     private readonly IReadOnlyDictionary<string, IPaymentGatewayProvider> _providers =
@@ -66,6 +69,36 @@ public sealed class PaymentService(
                     "Đơn hàng đã có giao dịch COD đang chờ xử lý.");
             }
 
+            if (request.Method == PaymentMethod.Online &&
+                order.Payments.Any(payment =>
+                    payment.Method == PaymentMethod.Online &&
+                    payment.Provider == "VNPAY" &&
+                    payment.Status == PaymentStatus.Pending))
+            {
+                throw new PaymentConflictException(
+                    "Đơn hàng đã có giao dịch VNPAY đang chờ xử lý.");
+            }
+
+            var shippingFee = request.Method == PaymentMethod.Cod
+                ? await CalculateCodShippingFeeAsync(order, ct)
+                : await shippingFeeCalculator.CalculateAsync(
+                    CreateShippingFeeRequest(order, codValue: 0m), ct);
+            if (shippingFee < 0)
+            {
+                throw new PaymentConflictException(
+                    "GHN trả về phí vận chuyển không hợp lệ.");
+            }
+
+            order.ShippingFee = shippingFee;
+            order.GrandTotal = checked(
+                order.Subtotal - order.DiscountTotal + shippingFee);
+            if (order.GrandTotal < 0)
+            {
+                throw new PaymentConflictException(
+                    "Tổng tiền đơn hàng sau khi tính phí GHN không hợp lệ.");
+            }
+            order.UpdatedAt = now;
+
             var payment = new Payment
             {
                 Id = Guid.NewGuid(),
@@ -112,6 +145,65 @@ public sealed class PaymentService(
                 initiation.PaymentUrl,
                 initiation.Message);
         }, cancellationToken);
+
+    private async Task<decimal> CalculateCodShippingFeeAsync(
+        Order order,
+        CancellationToken cancellationToken)
+    {
+        var codValue = order.GrandTotal;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var shippingFee = await shippingFeeCalculator.CalculateAsync(
+                CreateShippingFeeRequest(order, codValue), cancellationToken);
+            if (shippingFee < 0)
+            {
+                throw new PaymentConflictException(
+                    "GHN trả về phí vận chuyển không hợp lệ.");
+            }
+
+            var calculatedGrandTotal = checked(
+                order.Subtotal - order.DiscountTotal + shippingFee);
+            if (calculatedGrandTotal == codValue)
+            {
+                return shippingFee;
+            }
+
+            codValue = calculatedGrandTotal;
+        }
+
+        throw new PaymentConflictException(
+            "Không thể ổn định số tiền COD theo phí GHN. Vui lòng thử lại.");
+    }
+
+    private static ShippingFeeCalculationRequest CreateShippingFeeRequest(
+        Order order,
+        decimal codValue)
+    {
+        var address = order.ShippingAddress
+            ?? throw new PaymentConflictException(
+                "Đơn hàng chưa có địa chỉ giao hàng để tính phí GHN.");
+        var items = order.Items.Select(item =>
+        {
+            var variant = item.Variant
+                ?? throw new PaymentConflictException(
+                    $"Không tìm thấy thông tin vận chuyển cho sản phẩm '{item.SkuSnapshot}'.");
+            return new ShippingFeeItem(
+                item.ProductNameSnapshot,
+                item.SkuSnapshot,
+                item.Quantity,
+                variant.WeightGrams,
+                variant.LengthCm,
+                variant.WidthCm,
+                variant.HeightCm);
+        }).ToArray();
+
+        return new ShippingFeeCalculationRequest(
+            address.ProvinceCode,
+            address.DistrictCode,
+            address.WardCode,
+            items,
+            codValue);
+    }
 
     public async Task<IReadOnlyList<PaymentResponse>> GetForOrderAsync(
         Guid orderId, CancellationToken cancellationToken)
@@ -351,6 +443,212 @@ public sealed class PaymentService(
             return new PaymentWebhookResponse(
                 true, paymentEvent.ProcessingStatus, "Webhook đã được tiếp nhận.");
         }, cancellationToken);
+
+    public Task<VnPayIpnResponse> ProcessVnPayIpnAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken)
+    {
+        var callback = vnPayProvider.VerifyIpn(query);
+        if (!callback.SignatureValid || !callback.TmnCodeMatches)
+        {
+            return Task.FromResult(new VnPayIpnResponse("97", "Invalid signature"));
+        }
+
+        if (!callback.PayloadValid ||
+            !Guid.TryParseExact(callback.TxnRef, "N", out var paymentId) ||
+            callback.Amount is null ||
+            callback.TransactionNo is null ||
+            callback.ResponseCode is null ||
+            callback.TransactionStatus is null)
+        {
+            return Task.FromResult(new VnPayIpnResponse("99", "Invalid input data"));
+        }
+
+        return ProcessVerifiedVnPayIpnAsync(
+            callback, paymentId, cancellationToken);
+    }
+
+    public async Task<VnPayReturnResponse> GetVnPayReturnResultAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken)
+    {
+        var callback = vnPayProvider.VerifyReturn(query);
+        if (!callback.SignatureValid || !callback.PayloadValid ||
+            !callback.TmnCodeMatches ||
+            !Guid.TryParseExact(callback.TxnRef, "N", out var paymentId) ||
+            callback.Amount is null)
+        {
+            return new VnPayReturnResponse(
+                false, null, "Thông tin trả về từ VNPAY không hợp lệ.");
+        }
+
+        var payment = await repository.GetByIdWithEventsAsync(
+            paymentId, cancellationToken);
+        if (payment is null ||
+            payment.Method != PaymentMethod.Online ||
+            !string.Equals(payment.Provider, "VNPAY", StringComparison.Ordinal))
+        {
+            return new VnPayReturnResponse(
+                true, null, "Không tìm thấy giao dịch thanh toán.");
+        }
+
+        if (!TryGetVnPayAmount(payment.Amount, out var expectedAmount) ||
+            !long.TryParse(callback.Amount,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var returnedAmount) ||
+            returnedAmount != expectedAmount)
+        {
+            return new VnPayReturnResponse(
+                false, null, "Số tiền trả về không khớp giao dịch.");
+        }
+
+        var message = payment.Status switch
+        {
+            PaymentStatus.Paid => "Thanh toán đã được xác nhận.",
+            PaymentStatus.Failed => "Giao dịch thanh toán không thành công.",
+            PaymentStatus.Expired => "Giao dịch thanh toán đã hết hạn.",
+            _ => "Đang chờ IPN xác nhận kết quả thanh toán."
+        };
+        return new VnPayReturnResponse(
+            true, payment.Status.ToString(), message);
+    }
+
+    private async Task<VnPayIpnResponse> ProcessVerifiedVnPayIpnAsync(
+        VnPayCallbackData callback,
+        Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await InTransactionAsync(async ct =>
+            {
+                var payment = await repository.GetTrackedByIdAsync(paymentId, ct);
+                if (payment is null ||
+                    payment.Method != PaymentMethod.Online ||
+                    !string.Equals(payment.Provider, "VNPAY", StringComparison.Ordinal))
+                {
+                    return new VnPayIpnResponse("01", "Order not found");
+                }
+
+                if (await repository.PaymentEventExistsAsync(callback.EventId, ct))
+                {
+                    return new VnPayIpnResponse("02", "Order already confirmed");
+                }
+
+                var now = DateTime.UtcNow;
+                var paymentEvent = new PaymentEvent
+                {
+                    Id = Guid.NewGuid(),
+                    PaymentId = payment.Id,
+                    ProviderEventId = callback.EventId,
+                    EventType = "VNPAY_IPN",
+                    SignatureValid = true,
+                    ProcessingStatus = "RECEIVED",
+                    PayloadJson = callback.PayloadJson,
+                    ReceivedAt = now,
+                    ProcessedAt = now
+                };
+                if (!TryGetVnPayAmount(payment.Amount, out var expectedAmount) ||
+                    !long.TryParse(callback.Amount,
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var receivedAmount) ||
+                    receivedAmount != expectedAmount)
+                {
+                    paymentEvent.ProcessingStatus = "AMOUNT_MISMATCH";
+                    await repository.AddEventAsync(paymentEvent, ct);
+                    await repository.SaveChangesAsync(ct);
+                    return new VnPayIpnResponse("04", "Invalid amount");
+                }
+
+                if (payment.Status != PaymentStatus.Pending ||
+                    payment.Order.Status != OrderStatus.PendingPayment)
+                {
+                    paymentEvent.ProcessingStatus = "ALREADY_FINAL";
+                    await repository.AddEventAsync(paymentEvent, ct);
+                    await repository.SaveChangesAsync(ct);
+                    return new VnPayIpnResponse("02", "Order already confirmed");
+                }
+
+                if (payment.ExpiresAt.HasValue &&
+                    payment.ExpiresAt.Value <= now)
+                {
+                    payment.Status = PaymentStatus.Expired;
+                    payment.UpdatedAt = now;
+                    paymentEvent.ProcessingStatus = "PAYMENT_EXPIRED";
+                    await repository.AddEventAsync(paymentEvent, ct);
+                    await repository.SaveChangesAsync(ct);
+                    return new VnPayIpnResponse("02", "Order already confirmed");
+                }
+
+                payment.ProviderTransactionId = callback.TransactionNo;
+                payment.UpdatedAt = now;
+                if (callback.ResponseCode == "00" &&
+                    callback.TransactionStatus == "00")
+                {
+                    payment.Status = PaymentStatus.Paid;
+                    payment.PaidAt = now;
+                    paymentEvent.ProcessingStatus = "PROCESSED";
+                    payment.Order.Status = OrderStatus.Confirmed;
+                    payment.Order.ConfirmedAt = now;
+                    payment.Order.UpdatedAt = now;
+                    payment.Order.StatusHistories.Add(new OrderStatusHistory
+                    {
+                        Id = Guid.NewGuid(),
+                        OrderId = payment.OrderId,
+                        FromStatus = OrderStatus.PendingPayment,
+                        ToStatus = OrderStatus.Confirmed,
+                        ChangedByUserId = null,
+                        Source = "SYSTEM",
+                        Note = "Đơn hàng được xác nhận sau IPN hợp lệ từ VNPAY.",
+                        CreatedAt = now
+                    });
+                }
+                else
+                {
+                    payment.Status = PaymentStatus.Failed;
+                    paymentEvent.ProcessingStatus = "PROCESSED";
+                }
+
+                await repository.AddEventAsync(paymentEvent, ct);
+                await repository.SaveChangesAsync(ct);
+                return new VnPayIpnResponse("00", "Confirm Success");
+            }, cancellationToken);
+        }
+        catch (PaymentConflictException)
+        {
+            if (await repository.PaymentEventExistsAsync(
+                    callback.EventId, cancellationToken))
+            {
+                return new VnPayIpnResponse("02", "Order already confirmed");
+            }
+
+            throw;
+        }
+    }
+
+    private static bool TryGetVnPayAmount(decimal amount, out long vnPayAmount)
+    {
+        vnPayAmount = 0;
+        try
+        {
+            var minorUnits = checked(amount * 100m);
+            if (amount <= 0 ||
+                minorUnits != decimal.Truncate(minorUnits) ||
+                minorUnits > 999_999_999_999m)
+            {
+                return false;
+            }
+
+            vnPayAmount = decimal.ToInt64(minorUnits);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
 
     private Task<TResult> InTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> operation,

@@ -2,15 +2,15 @@
 {
     public enum ShipmentStatus
     {
-        Created = 1,
-        ReadyForPickup = 2,
-        PickedUp = 3,
-        InTransit = 4,
-        Delivering = 5,
-        Delivered = 6,
-        DeliveryFailed = 7,
-        Returning = 8,
-        Returned = 9,
-        Cancelled = 10
+        Created = 1, // Tạo đơn hàng
+        ReadyForPickup = 2, // Đang giao hàng
+        PickedUp = 3, // Đã nhận hàng
+        InTransit = 4, // Đang vận chuyển
+        Delivering = 5, // Đang giao hàng
+        Delivered = 6, // Đã giao hàng
+        DeliveryFailed = 7, // Giao hàng thất bại
+        Returning = 8, // Đang trả hàng
+        Returned = 9, // Đã trả hàng
+        Cancelled = 10 // Đã hủy
     }
 }
