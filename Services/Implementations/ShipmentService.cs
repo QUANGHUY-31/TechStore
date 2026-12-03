@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Shipping;
 using TechStoreWebApi.Models.Entities.Inventory;
 using TechStoreWebApi.Models.Entities.Order;
@@ -141,6 +142,40 @@ public sealed class ShipmentService(
             await repository.SaveChangesAsync(ct);
             return ToDetailResponse(trackedShipment);
         }, cancellationToken);
+    }
+
+    public async Task<PagedResult<ShipmentDetailResponse>> ListAllAsync(
+        PagedQuery query,
+        string? status,
+        CancellationToken cancellationToken)
+    {
+        RequireShipperOrAdmin();
+
+        ShipmentStatus? parsedStatus = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<ShipmentStatus>(status.Trim(), true, out var parsed))
+            {
+                throw new ShippingBadRequestException(
+                    $"Trạng thái vận đơn '{status}' không hợp lệ.");
+            }
+            parsedStatus = parsed;
+        }
+
+        var (items, totalCount) = await repository.ListAllAsync(
+            query, parsedStatus, cancellationToken);
+
+        var totalPages = totalCount == 0
+            ? 0
+            : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+
+        var responseItems = items.Select(ToDetailResponse).ToArray();
+        return new PagedResult<ShipmentDetailResponse>(
+            responseItems,
+            query.PageNumber,
+            query.PageSize,
+            totalCount,
+            totalPages);
     }
 
     public async Task<IReadOnlyList<ShipmentDetailResponse>> GetForOrderAsync(

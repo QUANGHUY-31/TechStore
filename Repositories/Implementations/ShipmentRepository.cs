@@ -105,6 +105,52 @@ public sealed class ShipmentRepository(AppDbContext dbContext) : IShipmentReposi
             .ThenByDescending(shipment => shipment.Id)
             .ToListAsync(cancellationToken);
 
+    public async Task<(IReadOnlyList<Shipment> Items, int TotalCount)> ListAllAsync(
+        TechStoreWebApi.DTOs.Common.PagedQuery query,
+        ShipmentStatus? status,
+        CancellationToken cancellationToken)
+    {
+        var shipments = dbContext.Shipments.AsNoTracking();
+
+        if (status.HasValue)
+        {
+            shipments = shipments.Where(s => s.Status == status.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.SearchTerm))
+        {
+            var search = query.SearchTerm.Trim();
+            shipments = shipments.Where(s =>
+                (s.TrackingCode != null && s.TrackingCode.Contains(search)) ||
+                (s.ProviderOrderCode != null && s.ProviderOrderCode.Contains(search)) ||
+                s.Order.OrderCode.Contains(search));
+        }
+
+        var totalCount = await shipments.CountAsync(cancellationToken);
+
+        var queryable = query.SortBy?.ToLowerInvariant() switch
+        {
+            "status" => query.IsDescending
+                ? shipments.OrderByDescending(s => s.Status).ThenByDescending(s => s.CreatedAt)
+                : shipments.OrderBy(s => s.Status).ThenByDescending(s => s.CreatedAt),
+            "shippingfee" => query.IsDescending
+                ? shipments.OrderByDescending(s => s.ShippingFee).ThenByDescending(s => s.CreatedAt)
+                : shipments.OrderBy(s => s.ShippingFee).ThenByDescending(s => s.CreatedAt),
+            _ => query.IsDescending
+                ? shipments.OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+                : shipments.OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+        };
+
+        var items = await queryable
+            .Include(s => s.Order)
+            .Include(s => s.StatusHistories)
+            .Skip((query.PageNumber - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
     public Task<Shipment?> GetByIdForReadAsync(
         Guid shipmentId,
         CancellationToken cancellationToken) =>

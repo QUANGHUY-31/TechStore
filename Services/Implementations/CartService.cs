@@ -156,10 +156,16 @@ public sealed class CartService(
         Guid variantId, CancellationToken cancellationToken)
     {
         var variant = await repository.GetVariantForCartAsync(variantId, cancellationToken);
-        if (variant is null || variant.Status != "ACTIVE" || variant.Product.Status != "ACTIVE")
+        if (variant is null || variant.Status != "ACTIVE")
         {
             throw new KeyNotFoundException(
                 "Không tìm thấy biến thể sản phẩm đang hoạt động.");
+        }
+
+        if (variant.Product.Status != "ACTIVE")
+        {
+            throw new KeyNotFoundException(
+                "Sản phẩm đã ngừng kinh doanh.");
         }
 
         return variant;

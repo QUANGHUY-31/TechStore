@@ -13,14 +13,17 @@ public sealed class ProductImageRepository(AppDbContext dbContext)
     public async Task<CatalogPageResult<ProductImage>> ListAsync(
         PagedQuery query, Guid? productId, Guid? variantId, CancellationToken cancellationToken)
     {
-        var images = DbContext.ProductImages.AsNoTracking()
-            .Where(image => image.Product.Status == "ACTIVE" &&
-                image.Product.Category.Status == "ACTIVE" &&
-                image.Product.Brand.Status == "ACTIVE" &&
-                (image.VariantId == null || image.Variant!.Status == "ACTIVE"));
+        var images = DbContext.ProductImages.AsNoTracking();
         if (productId.HasValue)
         {
             images = images.Where(image => image.ProductId == productId.Value);
+        }
+        else
+        {
+            images = images.Where(image => image.Product.Status == "ACTIVE" &&
+                image.Product.Category.Status == "ACTIVE" &&
+                image.Product.Brand.Status == "ACTIVE" &&
+                (image.VariantId == null || image.Variant!.Status == "ACTIVE"));
         }
         if (variantId.HasValue)
         {

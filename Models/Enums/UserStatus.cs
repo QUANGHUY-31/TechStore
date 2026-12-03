@@ -2,8 +2,7 @@
 {
     public enum UserStatus
     {
-        Active = 1,
-        Locked = 2,
-        Disabled = 3
+        Active = 1, // Hoạt động
+        Locked = 2, // Khóa tài khoản
     }
 }

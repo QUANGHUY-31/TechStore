@@ -12,15 +12,22 @@ public sealed class CatalogExceptionHandler(ILogger<CatalogExceptionHandler> log
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is CatalogConflictException conflict)
+        var (statusCode, title) = exception switch
         {
-            logger.LogWarning(conflict, "Catalog request conflict.");
-            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            CatalogConflictException => (StatusCodes.Status409Conflict, "Catalog conflict"),
+            CatalogForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
+            CatalogNotFoundException => (StatusCodes.Status404NotFound, "Catalog resource not found"),
+            _ => (0, string.Empty)
+        };
+        if (statusCode != 0)
+        {
+            logger.LogWarning(exception, "Handled catalog request failure: {Title}", title);
+            httpContext.Response.StatusCode = statusCode;
             await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
             {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Catalog conflict",
-                Detail = conflict.Message,
+                Status = statusCode,
+                Title = title,
+                Detail = exception.Message,
                 Instance = httpContext.Request.Path
             }, cancellationToken);
             return true;

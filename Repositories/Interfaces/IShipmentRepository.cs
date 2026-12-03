@@ -1,6 +1,7 @@
 using TechStoreWebApi.Models.Entities.Order;
 using TechStoreWebApi.Models.Entities.Shipping;
 using TechStoreWebApi.Models.Entities.Inventory;
+using TechStoreWebApi.Models.Enums;
 
 namespace TechStoreWebApi.Repositories.Interfaces;
 
@@ -28,6 +29,11 @@ public interface IShipmentRepository
 
     Task<IReadOnlyList<Shipment>> GetForOrderAsync(
         Guid orderId,
+        CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<Shipment> Items, int TotalCount)> ListAllAsync(
+        TechStoreWebApi.DTOs.Common.PagedQuery query,
+        ShipmentStatus? status,
         CancellationToken cancellationToken);
 
     Task<Shipment?> GetByIdForReadAsync(

@@ -11,11 +11,10 @@ public sealed class ProductRepository(AppDbContext dbContext)
     : CatalogRepositoryBase(dbContext), IProductRepository
 {
     public async Task<CatalogPageResult<Product>> ListAsync(
-        PagedQuery query, Guid? categoryId, Guid? brandId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken)
     {
-        var products = DbContext.Products.AsNoTracking()
-            .Where(product => product.Status == "ACTIVE" &&
-                product.Category.Status == "ACTIVE" && product.Brand.Status == "ACTIVE");
+        var products = DbContext.Products.AsNoTracking();
+
         if (categoryId.HasValue)
         {
             products = products.Where(product => product.CategoryId == categoryId.Value);
@@ -24,6 +23,18 @@ public sealed class ProductRepository(AppDbContext dbContext)
         {
             products = products.Where(product => product.BrandId == brandId.Value);
         }
+
+        if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedStatus = status.Trim().ToUpperInvariant();
+            products = products.Where(product => product.Status == normalizedStatus);
+        }
+        else if (status is null)
+        {
+            // Mặc định: lấy các sản phẩm (cả ACTIVE và INACTIVE) có Category và Brand đang hoạt động
+            products = products.Where(product => product.Category.Status == "ACTIVE" && product.Brand.Status == "ACTIVE");
+        }
+
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             var search = query.SearchTerm.Trim();
@@ -50,6 +61,10 @@ public sealed class ProductRepository(AppDbContext dbContext)
         DbContext.Products.AsNoTracking().FirstOrDefaultAsync(product =>
             product.Id == id && product.Status == "ACTIVE" &&
             product.Category.Status == "ACTIVE" && product.Brand.Status == "ACTIVE", cancellationToken);
+
+    public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        DbContext.Products.AsNoTracking().FirstOrDefaultAsync(product =>
+            product.Id == id, cancellationToken);
 
     public Task<Product?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
         DbContext.Products.FirstOrDefaultAsync(product => product.Id == id, cancellationToken);

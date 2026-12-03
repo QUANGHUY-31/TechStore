@@ -12,16 +12,16 @@ public sealed class ProductVariantService(IProductVariantRepository repository)
     : CatalogServiceBase, IProductVariantService
 {
     public async Task<PagedResult<ProductVariantResponse>> ListAsync(
-        PagedQuery query, Guid? productId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? productId, string? status, CancellationToken cancellationToken)
     {
-        var result = await repository.ListAsync(query, productId, cancellationToken);
+        var result = await repository.ListAsync(query, productId, status, cancellationToken);
         return Page(new CatalogPageResult<ProductVariantResponse>(
             result.Items.Select(ToResponse).ToArray(), result.TotalItems), query);
     }
 
     public async Task<ProductVariantResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        var variant = await repository.GetActiveByIdAsync(id, cancellationToken);
+        var variant = await repository.GetByIdAsync(id, cancellationToken);
         return variant is null ? null : ToResponse(variant);
     }
 
@@ -90,6 +90,20 @@ public sealed class ProductVariantService(IProductVariantRepository repository)
         variant.WidthCm = request.WidthCm;
         variant.HeightCm = request.HeightCm;
         variant.Status = NormalizeStatus(request.Status);
+        variant.UpdatedAt = DateTime.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToResponse(variant);
+    }
+
+    public async Task<ProductVariantResponse?> UpdateStatusAsync(
+        Guid id, string status, CancellationToken cancellationToken)
+    {
+        var variant = await repository.GetTrackedByIdAsync(id, cancellationToken);
+        if (variant is null)
+        {
+            return null;
+        }
+        variant.Status = NormalizeStatus(status);
         variant.UpdatedAt = DateTime.UtcNow;
         await repository.SaveChangesAsync(cancellationToken);
         return ToResponse(variant);

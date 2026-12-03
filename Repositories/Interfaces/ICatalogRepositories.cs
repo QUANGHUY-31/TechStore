@@ -25,6 +25,7 @@ public interface IBrandRepository
     Task<CatalogPageResult<Brand>> ListAsync(PagedQuery query, CancellationToken cancellationToken);
     Task<Brand?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<Brand?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<Brand?> GetTrackedByNameAsync(string name, CancellationToken cancellationToken);
     Task<bool> NameOrSlugExistsAsync(string name, string slug, Guid? exceptId, CancellationToken cancellationToken);
     Task<bool> SlugExistsAsync(string slug, CancellationToken cancellationToken);
     Task AddAsync(Brand brand, CancellationToken cancellationToken);
@@ -33,8 +34,9 @@ public interface IBrandRepository
 
 public interface IProductRepository
 {
-    Task<CatalogPageResult<Product>> ListAsync(PagedQuery query, Guid? categoryId, Guid? brandId, CancellationToken cancellationToken);
+    Task<CatalogPageResult<Product>> ListAsync(PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken);
     Task<Product?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<Product?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> SlugExistsAsync(string slug, Guid? exceptId, CancellationToken cancellationToken);
     Task<bool> ActiveCategoryExistsAsync(Guid id, CancellationToken cancellationToken);
@@ -45,8 +47,9 @@ public interface IProductRepository
 
 public interface IProductVariantRepository
 {
-    Task<CatalogPageResult<ProductVariant>> ListAsync(PagedQuery query, Guid? productId, CancellationToken cancellationToken);
+    Task<CatalogPageResult<ProductVariant>> ListAsync(PagedQuery query, Guid? productId, string? status, CancellationToken cancellationToken);
     Task<ProductVariant?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<ProductVariant?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<ProductVariant?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> SkuExistsAsync(string sku, Guid? exceptId, CancellationToken cancellationToken);
     Task<bool> ActiveProductExistsAsync(Guid id, CancellationToken cancellationToken);

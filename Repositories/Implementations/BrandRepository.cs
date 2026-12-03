@@ -41,6 +41,9 @@ public sealed class BrandRepository(AppDbContext dbContext)
     public Task<Brand?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
         DbContext.Brands.FirstOrDefaultAsync(brand => brand.Id == id, cancellationToken);
 
+    public Task<Brand?> GetTrackedByNameAsync(string name, CancellationToken cancellationToken) =>
+        DbContext.Brands.FirstOrDefaultAsync(brand => brand.Name == name, cancellationToken);
+
     public Task<bool> NameOrSlugExistsAsync(
         string name, string slug, Guid? exceptId, CancellationToken cancellationToken) =>
         DbContext.Brands.AnyAsync(brand =>

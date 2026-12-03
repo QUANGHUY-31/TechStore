@@ -74,6 +74,14 @@ public sealed record UpdateProductVariantRequest
     public required string Status { get; init; }
 }
 
+/// <summary>Payload for updating only the product variant status.</summary>
+public sealed record UpdateProductVariantStatusRequest
+{
+    /// <summary>The product variant status (ACTIVE or INACTIVE).</summary>
+    [Required, RegularExpression("^(ACTIVE|INACTIVE)$")]
+    public required string Status { get; init; }
+}
+
 /// <summary>A product variant returned by the API.</summary>
 /// <param name="Id">The variant identifier.</param>
 /// <param name="ProductId">The parent product identifier.</param>

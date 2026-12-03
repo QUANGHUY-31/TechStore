@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Shipping;
 using TechStoreWebApi.Services.Interfaces;
 
@@ -30,6 +31,18 @@ public sealed class ShipmentsController(IShipmentService shipmentService) : Cont
             new { id = shipment.Id },
             shipment);
     }
+
+    [HttpGet]
+    [Authorize(Roles = "OWNER,ADMIN,SHIPPER")]
+    [ProducesResponseType(typeof(PagedResult<ShipmentDetailResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PagedResult<ShipmentDetailResponse>>> ListAll(
+        [FromQuery] PagedQuery query,
+        [FromQuery] string? status,
+        CancellationToken cancellationToken) =>
+        Ok(await shipmentService.ListAllAsync(query, status, cancellationToken));
 
     [HttpGet("order/{orderId:guid}")]
     [Authorize]

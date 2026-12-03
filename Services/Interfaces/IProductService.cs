@@ -5,9 +5,10 @@ namespace TechStoreWebApi.Services.Interfaces;
 
 public interface IProductService
 {
-    Task<PagedResult<ProductResponse>> ListAsync(PagedQuery query, Guid? categoryId, Guid? brandId, CancellationToken cancellationToken);
+    Task<PagedResult<ProductResponse>> ListAsync(PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken);
     Task<ProductResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<ProductResponse> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken);
     Task<ProductResponse?> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken);
+    Task<ProductResponse?> UpdateStatusAsync(Guid id, string status, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }

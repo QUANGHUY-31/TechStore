@@ -4,7 +4,7 @@
     {
         PendingPayment = 1, // Chờ thanh toán
         Confirmed = 2,      // Đã xác nhận
-        Packing = 3,        // Đang giao hàng
+        Packing = 3,        // Đóng gói
         ReadyToShip = 4,    // Đang giao hàng
         Shipped = 5,        // Đã giao hàng
         Delivered = 6,      // Đã nhận hàng

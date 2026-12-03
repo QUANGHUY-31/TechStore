@@ -53,6 +53,32 @@ public sealed class BrandsController(IBrandService brandService) : ControllerBas
     }
 
     [Authorize(Roles = "OWNER,ADMIN")]
+    [HttpPost("logo")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(BrandLogoUploadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<BrandLogoUploadResponse>> UploadLogo(
+        [FromForm] UploadBrandLogoRequest request, CancellationToken cancellationToken) =>
+        Ok(await brandService.UploadLogoAsync(request, cancellationToken));
+
+    [Authorize(Roles = "OWNER,ADMIN")]
+    [HttpPost("{id:guid}/logo")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(BrandResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BrandResponse>> UploadLogoForBrand(
+        Guid id, [FromForm] UploadBrandLogoRequest request, CancellationToken cancellationToken)
+    {
+        var brand = await brandService.UploadLogoAsync(id, request, cancellationToken);
+        return brand is null ? NotFound() : Ok(brand);
+    }
+
+    [Authorize(Roles = "OWNER,ADMIN")]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

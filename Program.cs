@@ -19,9 +19,19 @@ using TechStoreWebApi.Services.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var cloudinaryConfig = builder.Configuration.GetSection("Cloudinary");
+
+Console.WriteLine($"ContentRootPath: {builder.Environment.ContentRootPath}");
+Console.WriteLine(
+    $"Cloudinary loaded: " +
+    $"CloudName={!string.IsNullOrWhiteSpace(cloudinaryConfig["CloudName"])}, " +
+    $"ApiKey={!string.IsNullOrWhiteSpace(cloudinaryConfig["ApiKey"])}, " +
+    $"ApiSecret={!string.IsNullOrWhiteSpace(cloudinaryConfig["ApiSecret"])}");
+
 // Thêm các dịch vụ vào container.
 
 builder.Services.AddControllers();
+builder.Services.AddExceptionHandler<UserExceptionHandler>();
 builder.Services.AddExceptionHandler<CatalogExceptionHandler>();
 builder.Services.AddExceptionHandler<PaymentExceptionHandler>();
 builder.Services.AddExceptionHandler<OrderExceptionHandler>();
@@ -43,6 +53,8 @@ builder.Services.Configure<VnPaySettings>(
     builder.Configuration.GetSection(VnPaySettings.SectionName));
 builder.Services.Configure<GhnSettings>(
     builder.Configuration.GetSection(GhnSettings.SectionName));
+builder.Services.Configure<CloudinarySettings>(
+    builder.Configuration.GetSection(CloudinarySettings.SectionName));
 
 var jwtSettings = builder.Configuration
     .GetSection(JwtSettings.SectionName)
@@ -93,12 +105,14 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
 builder.Services.AddScoped<IShipmentRepository, ShipmentRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IBrandService, BrandService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IProductVariantService, ProductVariantService>();
 builder.Services.AddScoped<IProductImageService, ProductImageService>();
+builder.Services.AddScoped<ICloudinaryService, CloudinaryService>();
 builder.Services.AddScoped<IVariantSpecificationService, VariantSpecificationService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IAddressService, AddressService>();

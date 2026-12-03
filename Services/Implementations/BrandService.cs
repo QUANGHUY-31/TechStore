@@ -7,9 +7,12 @@ using TechStoreWebApi.Services.Interfaces;
 
 namespace TechStoreWebApi.Services.Implementations;
 
-public sealed class BrandService(IBrandRepository repository)
+public sealed class BrandService(
+    IBrandRepository repository,
+    ICloudinaryService cloudinaryService)
     : CatalogServiceBase, IBrandService
 {
+    private const string BrandLogoFolder = "techstore/brands";
     public async Task<PagedResult<BrandResponse>> ListAsync(
         PagedQuery query, CancellationToken cancellationToken)
     {
@@ -28,6 +31,24 @@ public sealed class BrandService(IBrandRepository repository)
         CreateBrandRequest request, CancellationToken cancellationToken)
     {
         var name = RequiredTrimmed(request.Name, nameof(request.Name));
+        var logoUrl = ValidateImageUrl(request.LogoUrl, nameof(request.LogoUrl), allowNull: true);
+
+        var existingBrand = await repository.GetTrackedByNameAsync(name, cancellationToken);
+        if (existingBrand is not null)
+        {
+            if (!string.Equals(existingBrand.Status, Inactive, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new CatalogConflictException("Tên thương hiệu đã được sử dụng.");
+            }
+
+            existingBrand.Name = name;
+            existingBrand.LogoUrl = logoUrl;
+            existingBrand.Status = Active;
+            existingBrand.UpdatedAt = DateTime.UtcNow;
+            await repository.SaveChangesAsync(cancellationToken);
+            return ToResponse(existingBrand);
+        }
+
         var slug = await CreateUniqueSlugAsync(
             name, 180, repository.SlugExistsAsync, cancellationToken);
         if (await repository.NameOrSlugExistsAsync(name, slug, null, cancellationToken))
@@ -41,7 +62,7 @@ public sealed class BrandService(IBrandRepository repository)
             Id = Guid.NewGuid(),
             Name = name,
             Slug = slug,
-            LogoUrl = ValidateImageUrl(request.LogoUrl, nameof(request.LogoUrl), allowNull: true),
+            LogoUrl = logoUrl,
             Status = Active,
             CreatedAt = now,
             UpdatedAt = now
@@ -75,6 +96,32 @@ public sealed class BrandService(IBrandRepository repository)
         brand.Slug = slug;
         brand.LogoUrl = ValidateImageUrl(request.LogoUrl, nameof(request.LogoUrl), allowNull: true);
         brand.Status = NormalizeStatus(request.Status);
+        brand.UpdatedAt = DateTime.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToResponse(brand);
+    }
+
+    public async Task<BrandLogoUploadResponse> UploadLogoAsync(
+        UploadBrandLogoRequest request, CancellationToken cancellationToken)
+    {
+        var uploadedUrl = await cloudinaryService.UploadImageAsync(
+            request.File, BrandLogoFolder, cancellationToken);
+        var logoUrl = ValidateImageUrl(uploadedUrl, nameof(request.File), allowNull: false)!;
+        return new BrandLogoUploadResponse(logoUrl);
+    }
+
+    public async Task<BrandResponse?> UploadLogoAsync(
+        Guid id, UploadBrandLogoRequest request, CancellationToken cancellationToken)
+    {
+        var brand = await repository.GetTrackedByIdAsync(id, cancellationToken);
+        if (brand is null)
+        {
+            return null;
+        }
+
+        var uploadedUrl = await cloudinaryService.UploadImageAsync(
+            request.File, BrandLogoFolder, cancellationToken);
+        brand.LogoUrl = ValidateImageUrl(uploadedUrl, nameof(request.File), allowNull: false);
         brand.UpdatedAt = DateTime.UtcNow;
         await repository.SaveChangesAsync(cancellationToken);
         return ToResponse(brand);

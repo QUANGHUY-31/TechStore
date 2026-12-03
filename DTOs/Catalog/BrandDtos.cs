@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
 
 namespace TechStoreWebApi.DTOs.Catalog;
 
@@ -29,6 +30,18 @@ public sealed record UpdateBrandRequest
     [Required, RegularExpression("^(ACTIVE|INACTIVE)$")]
     public required string Status { get; init; }
 }
+
+/// <summary>Yêu cầu upload file logo thương hiệu lên Cloudinary.</summary>
+public sealed record UploadBrandLogoRequest
+{
+    /// <summary>File ảnh logo cần upload (.jpg, .jpeg, .png, .webp, tối đa 5MB).</summary>
+    [Required]
+    public required IFormFile File { get; init; }
+}
+
+/// <summary>Kết quả URL logo sau khi upload lên Cloudinary.</summary>
+/// <param name="LogoUrl">URL ảnh HTTPS trên Cloudinary.</param>
+public sealed record BrandLogoUploadResponse(string LogoUrl);
 
 /// <summary>A brand returned by the API.</summary>
 /// <param name="Id">The brand identifier.</param>

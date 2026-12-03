@@ -16,8 +16,9 @@ public sealed class ProductVariantsController(IProductVariantService productVari
     public async Task<ActionResult<PagedResult<ProductVariantResponse>>> GetAll(
         [FromQuery] PagedQuery query,
         [FromQuery] Guid? productId,
+        [FromQuery] string? status,
         CancellationToken cancellationToken) =>
-        Ok(await productVariantService.ListAsync(query, productId, cancellationToken));
+        Ok(await productVariantService.ListAsync(query, productId, status, cancellationToken));
 
     [AllowAnonymous]
     [HttpGet("{id:guid}")]
@@ -52,6 +53,18 @@ public sealed class ProductVariantsController(IProductVariantService productVari
         Guid id, [FromBody] UpdateProductVariantRequest request, CancellationToken cancellationToken)
     {
         var variant = await productVariantService.UpdateAsync(id, request, cancellationToken);
+        return variant is null ? NotFound() : Ok(variant);
+    }
+
+    [Authorize(Roles = "OWNER,ADMIN")]
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType(typeof(ProductVariantResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProductVariantResponse>> UpdateStatus(
+        Guid id, [FromBody] UpdateProductVariantStatusRequest request, CancellationToken cancellationToken)
+    {
+        var variant = await productVariantService.UpdateStatusAsync(id, request.Status, cancellationToken);
         return variant is null ? NotFound() : Ok(variant);
     }
 

@@ -11,16 +11,16 @@ public sealed class ProductService(IProductRepository repository)
     : CatalogServiceBase, IProductService
 {
     public async Task<PagedResult<ProductResponse>> ListAsync(
-        PagedQuery query, Guid? categoryId, Guid? brandId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken)
     {
-        var result = await repository.ListAsync(query, categoryId, brandId, cancellationToken);
+        var result = await repository.ListAsync(query, categoryId, brandId, status, cancellationToken);
         return Page(new CatalogPageResult<ProductResponse>(
             result.Items.Select(ToResponse).ToArray(), result.TotalItems), query);
     }
 
     public async Task<ProductResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        var product = await repository.GetActiveByIdAsync(id, cancellationToken);
+        var product = await repository.GetByIdAsync(id, cancellationToken);
         return product is null ? null : ToResponse(product);
     }
 
@@ -73,6 +73,20 @@ public sealed class ProductService(IProductRepository repository)
         product.Description = OptionalTrimmed(request.Description);
         product.WarrantyMonths = request.WarrantyMonths;
         product.Status = NormalizeStatus(request.Status);
+        product.UpdatedAt = DateTime.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToResponse(product);
+    }
+
+    public async Task<ProductResponse?> UpdateStatusAsync(
+        Guid id, string status, CancellationToken cancellationToken)
+    {
+        var product = await repository.GetTrackedByIdAsync(id, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+        product.Status = NormalizeStatus(status);
         product.UpdatedAt = DateTime.UtcNow;
         await repository.SaveChangesAsync(cancellationToken);
         return ToResponse(product);

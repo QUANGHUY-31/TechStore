@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Shipping;
 
 namespace TechStoreWebApi.Services.Interfaces;
@@ -7,6 +8,11 @@ public interface IShipmentService
 {
     Task<ShipmentDetailResponse> CreateAsync(
         CreateShipmentRequest request,
+        CancellationToken cancellationToken);
+
+    Task<PagedResult<ShipmentDetailResponse>> ListAllAsync(
+        PagedQuery query,
+        string? status,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ShipmentDetailResponse>> GetForOrderAsync(

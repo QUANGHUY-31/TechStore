@@ -14,7 +14,7 @@ public sealed record RegisterRequest
     public required string Email { get; init; }
 
     /// <summary>The user's optional phone number.</summary>
-    [Phone, StringLength(20)]
+    [Phone, StringLength(20, MinimumLength = 10)]
     public string? Phone { get; init; }
 
     /// <summary>The user's password, which is hashed before persistence.</summary>

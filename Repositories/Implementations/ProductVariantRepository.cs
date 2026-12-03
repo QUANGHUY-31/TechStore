@@ -11,17 +11,28 @@ public sealed class ProductVariantRepository(AppDbContext dbContext)
     : CatalogRepositoryBase(dbContext), IProductVariantRepository
 {
     public async Task<CatalogPageResult<ProductVariant>> ListAsync(
-        PagedQuery query, Guid? productId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? productId, string? status, CancellationToken cancellationToken)
     {
-        var variants = DbContext.ProductVariants.AsNoTracking()
-            .Where(variant => variant.Status == "ACTIVE" &&
-                variant.Product.Status == "ACTIVE" &&
-                variant.Product.Category.Status == "ACTIVE" &&
-                variant.Product.Brand.Status == "ACTIVE");
+        var variants = DbContext.ProductVariants.AsNoTracking();
+
         if (productId.HasValue)
         {
             variants = variants.Where(variant => variant.ProductId == productId.Value);
         }
+
+        if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedStatus = status.Trim().ToUpperInvariant();
+            variants = variants.Where(variant => variant.Status == normalizedStatus);
+        }
+        else if (status is null && !productId.HasValue)
+        {
+            variants = variants.Where(variant => variant.Status == "ACTIVE" &&
+                variant.Product.Status == "ACTIVE" &&
+                variant.Product.Category.Status == "ACTIVE" &&
+                variant.Product.Brand.Status == "ACTIVE");
+        }
+
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             var search = query.SearchTerm.Trim();
@@ -51,6 +62,10 @@ public sealed class ProductVariantRepository(AppDbContext dbContext)
             variant.Product.Status == "ACTIVE" &&
             variant.Product.Category.Status == "ACTIVE" &&
             variant.Product.Brand.Status == "ACTIVE", cancellationToken);
+
+    public Task<ProductVariant?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        DbContext.ProductVariants.AsNoTracking().FirstOrDefaultAsync(variant =>
+            variant.Id == id, cancellationToken);
 
     public Task<ProductVariant?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
         DbContext.ProductVariants.FirstOrDefaultAsync(variant => variant.Id == id, cancellationToken);

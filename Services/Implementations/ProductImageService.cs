@@ -1,12 +1,16 @@
 using TechStoreWebApi.DTOs.Catalog;
 using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.Models.Entities.Catalog;
+using TechStoreWebApi.Models.Exceptions;
 using TechStoreWebApi.Repositories.Interfaces;
 using TechStoreWebApi.Services.Interfaces;
 
 namespace TechStoreWebApi.Services.Implementations;
 
-public sealed class ProductImageService(IProductImageRepository repository)
+public sealed class ProductImageService(
+    IProductImageRepository repository,
+    ICloudinaryService cloudinaryService,
+    ICurrentUserService currentUserService)
     : CatalogServiceBase, IProductImageService
 {
     public async Task<PagedResult<ProductImageResponse>> ListAsync(
@@ -37,6 +41,34 @@ public sealed class ProductImageService(IProductImageRepository repository)
             ProductId = request.ProductId,
             VariantId = request.VariantId,
             ImageUrl = ValidateImageUrl(request.ImageUrl, nameof(request.ImageUrl), allowNull: false)!,
+            IsPrimary = request.IsPrimary,
+            SortOrder = request.SortOrder,
+            CreatedAt = DateTime.UtcNow
+        };
+        await repository.AddAsync(image, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToResponse(image);
+    }
+
+    public async Task<ProductImageResponse> UploadAndCreateAsync(
+        UploadProductImageRequest request, CancellationToken cancellationToken)
+    {
+        RequireAdministrator();
+
+        if (!await repository.ActiveProductExistsAsync(request.ProductId, cancellationToken))
+        {
+            throw new CatalogNotFoundException("Không tìm thấy sản phẩm đang hoạt động.");
+        }
+
+        await ValidateVariantAsync(request.VariantId, request.ProductId, cancellationToken);
+        var imageUrl = await cloudinaryService.UploadImageAsync(
+            request.File, cancellationToken: cancellationToken);
+        var image = new ProductImage
+        {
+            Id = Guid.NewGuid(),
+            ProductId = request.ProductId,
+            VariantId = request.VariantId,
+            ImageUrl = ValidateImageUrl(imageUrl, nameof(request.File), allowNull: false)!,
             IsPrimary = request.IsPrimary,
             SortOrder = request.SortOrder,
             CreatedAt = DateTime.UtcNow
@@ -85,6 +117,16 @@ public sealed class ProductImageService(IProductImageRepository repository)
             throw new ArgumentException(
                 "Biến thể phải tồn tại, đang hoạt động và thuộc đúng sản phẩm.",
                 nameof(variantId));
+        }
+    }
+
+    private void RequireAdministrator()
+    {
+        if (!currentUserService.IsInRole("OWNER") &&
+            !currentUserService.IsInRole("ADMIN"))
+        {
+            throw new CatalogForbiddenException(
+                "Chỉ OWNER hoặc ADMIN mới được upload ảnh sản phẩm.");
         }
     }
 }

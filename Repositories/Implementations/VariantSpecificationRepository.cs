@@ -13,15 +13,18 @@ public sealed class VariantSpecificationRepository(AppDbContext dbContext)
     public async Task<CatalogPageResult<VariantSpecification>> ListAsync(
         PagedQuery query, Guid? variantId, CancellationToken cancellationToken)
     {
-        var specifications = DbContext.VariantSpecifications.AsNoTracking()
-            .Where(specification => specification.Variant.Status == "ACTIVE" &&
-                specification.Variant.Product.Status == "ACTIVE" &&
-                specification.Variant.Product.Category.Status == "ACTIVE" &&
-                specification.Variant.Product.Brand.Status == "ACTIVE");
+        var specifications = DbContext.VariantSpecifications.AsNoTracking();
         if (variantId.HasValue)
         {
             specifications = specifications.Where(
                 specification => specification.VariantId == variantId.Value);
+        }
+        else
+        {
+            specifications = specifications.Where(specification => specification.Variant.Status == "ACTIVE" &&
+                specification.Variant.Product.Status == "ACTIVE" &&
+                specification.Variant.Product.Category.Status == "ACTIVE" &&
+                specification.Variant.Product.Brand.Status == "ACTIVE");
         }
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {

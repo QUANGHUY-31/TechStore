@@ -43,6 +43,22 @@ public sealed class ProductImagesController(IProductImageService productImageSer
     }
 
     [Authorize(Roles = "OWNER,ADMIN")]
+    [HttpPost("upload")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(ProductImageResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProductImageResponse>> Upload(
+        [FromForm] UploadProductImageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var image = await productImageService.UploadAndCreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = image.Id }, image);
+    }
+
+    [Authorize(Roles = "OWNER,ADMIN")]
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(ProductImageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]

@@ -2,8 +2,8 @@
 {
     public enum GoodsReceiptStatus
     {
-        Draft = 1,
-        Completed = 2,
-        Cancelled = 3
+        Draft = 1, // Chưa hoàn thành
+        Completed = 2, // Đã hoàn thành
+        Cancelled = 3 // Đã hủy
     }
 }

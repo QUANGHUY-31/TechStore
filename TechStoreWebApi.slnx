@@ -1,4 +1,3 @@
 <Solution>
   <Project Path="TechStoreWebApi.csproj" />
-  <Project Path="tests\TechStoreWebApi.Tests\TechStoreWebApi.Tests.csproj" />
 </Solution>

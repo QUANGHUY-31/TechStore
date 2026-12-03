@@ -52,6 +52,14 @@ public sealed record UpdateProductRequest
     public required string Status { get; init; }
 }
 
+/// <summary>Payload for updating only the product status.</summary>
+public sealed record UpdateProductStatusRequest
+{
+    /// <summary>The product status (ACTIVE or INACTIVE).</summary>
+    [Required, RegularExpression("^(ACTIVE|INACTIVE)$")]
+    public required string Status { get; init; }
+}
+
 /// <summary>A product returned by the API.</summary>
 /// <param name="Id">The product identifier.</param>
 /// <param name="CategoryId">The category identifier.</param>

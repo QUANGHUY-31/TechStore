@@ -17,8 +17,9 @@ public sealed class ProductsController(IProductService productService) : Control
         [FromQuery] PagedQuery query,
         [FromQuery] Guid? categoryId,
         [FromQuery] Guid? brandId,
+        [FromQuery] string? status,
         CancellationToken cancellationToken) =>
-        Ok(await productService.ListAsync(query, categoryId, brandId, cancellationToken));
+        Ok(await productService.ListAsync(query, categoryId, brandId, status, cancellationToken));
 
     [AllowAnonymous]
     [HttpGet("{id:guid}")]
@@ -52,6 +53,18 @@ public sealed class ProductsController(IProductService productService) : Control
         Guid id, [FromBody] UpdateProductRequest request, CancellationToken cancellationToken)
     {
         var product = await productService.UpdateAsync(id, request, cancellationToken);
+        return product is null ? NotFound() : Ok(product);
+    }
+
+    [Authorize(Roles = "OWNER,ADMIN")]
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProductResponse>> UpdateStatus(
+        Guid id, [FromBody] UpdateProductStatusRequest request, CancellationToken cancellationToken)
+    {
+        var product = await productService.UpdateStatusAsync(id, request.Status, cancellationToken);
         return product is null ? NotFound() : Ok(product);
     }
 
