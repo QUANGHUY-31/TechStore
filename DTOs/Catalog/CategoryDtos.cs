@@ -11,6 +11,9 @@ public sealed record CreateCategoryRequest
 
     /// <summary>The optional parent category identifier.</summary>
     public Guid? ParentId { get; init; }
+
+    [Range(0, int.MaxValue)]
+    public int SortOrder { get; init; }
 }
 
 /// <summary>Payload for updating a category.</summary>
@@ -22,6 +25,9 @@ public sealed record UpdateCategoryRequest
 
     /// <summary>The optional parent category identifier.</summary>
     public Guid? ParentId { get; init; }
+
+    [Range(0, int.MaxValue)]
+    public int SortOrder { get; init; }
 
     /// <summary>The category status.</summary>
     [Required, RegularExpression("^(ACTIVE|INACTIVE)$")]
@@ -36,6 +42,7 @@ public sealed record UpdateCategoryRequest
 /// <param name="Status">The category status.</param>
 /// <param name="CreatedAt">The UTC creation timestamp.</param>
 /// <param name="UpdatedAt">The UTC last-update timestamp.</param>
+/// <param name="SortOrder">Display order among sibling categories, starting at zero.</param>
 public sealed record CategoryResponse(
     Guid Id,
     string Name,
@@ -43,4 +50,11 @@ public sealed record CategoryResponse(
     Guid? ParentId,
     string Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    int SortOrder);
+
+public sealed record CategoryTreeNode(
+    Guid Id, string Name, string Slug, Guid? ParentId, string Status,
+    int SortOrder, bool IsVisible, IReadOnlyList<CategoryTreeNode> Children);
+
+public sealed record CategoryBreadcrumbItem(Guid Id, string Name, string Slug);

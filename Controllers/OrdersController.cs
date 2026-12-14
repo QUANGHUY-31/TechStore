@@ -4,6 +4,8 @@ using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Order;
 using TechStoreWebApi.Services.Interfaces;
 
+using TechStoreWebApi.Helpers;
+
 namespace TechStoreWebApi.Controllers;
 
 [ApiController]
@@ -49,7 +51,7 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
         Ok(await orderService.ListMyOrdersAsync(query, status, cancellationToken));
 
     [HttpGet]
-    [Authorize(Roles = "OWNER,ADMIN")]
+    [Authorize(Roles = StaffAccess.WarehouseRoles)]
     [ProducesResponseType(typeof(PagedResult<OrderResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<OrderResponse>>> ListAll(
@@ -83,7 +85,7 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
     }
 
     [HttpPatch("{id:guid}/status")]
-    [Authorize(Roles = "OWNER,ADMIN")]
+    [Authorize(Roles = StaffAccess.WarehouseRoles)]
     [ProducesResponseType(typeof(OrderDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

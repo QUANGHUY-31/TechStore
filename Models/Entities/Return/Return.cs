@@ -18,6 +18,8 @@ namespace TechStoreWebApi.Models.Entities.Return
 
         public string Reason { get; set; } = string.Empty;
 
+        public string? RejectionReason { get; set; }
+
         public Guid? ApprovedByUserId { get; set; }
 
         public DateTime RequestedAt { get; set; } = DateTime.UtcNow;

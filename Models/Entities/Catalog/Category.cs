@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace TechStoreWebApi.Models.Entities.Catalog
@@ -10,6 +10,8 @@ namespace TechStoreWebApi.Models.Entities.Catalog
         public string Name { get; set; } = string.Empty;
 
         public string Slug { get; set; } = string.Empty;
+
+        public int SortOrder { get; set; }
 
         public Guid? ParentId { get; set; }
 

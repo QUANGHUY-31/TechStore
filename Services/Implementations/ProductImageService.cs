@@ -14,25 +14,26 @@ public sealed class ProductImageService(
     : CatalogServiceBase, IProductImageService
 {
     public async Task<PagedResult<ProductImageResponse>> ListAsync(
-        PagedQuery query, Guid? productId, Guid? variantId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? productId, Guid? variantId, CancellationToken cancellationToken, bool admin = false)
     {
-        var result = await repository.ListAsync(query, productId, variantId, cancellationToken);
+        var result = await repository.ListAsync(query, productId, variantId, cancellationToken, admin);
         return Page(new CatalogPageResult<ProductImageResponse>(
             result.Items.Select(ToResponse).ToArray(), result.TotalItems), query);
     }
 
-    public async Task<ProductImageResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ProductImageResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken, bool admin = false)
     {
-        var image = await repository.GetActiveByIdAsync(id, cancellationToken);
+        var image = admin ? await repository.GetByIdAsync(id, cancellationToken)
+            : await repository.GetActiveByIdAsync(id, cancellationToken);
         return image is null ? null : ToResponse(image);
     }
 
     public async Task<ProductImageResponse> CreateAsync(
         CreateProductImageRequest request, CancellationToken cancellationToken)
     {
-        if (!await repository.ActiveProductExistsAsync(request.ProductId, cancellationToken))
+        if (!await repository.ProductExistsAsync(request.ProductId, cancellationToken))
         {
-            throw new ArgumentException("Không tìm thấy sản phẩm đang hoạt động.", nameof(request.ProductId));
+            throw new ArgumentException("Không tìm thấy sản phẩm.", nameof(request.ProductId));
         }
         await ValidateVariantAsync(request.VariantId, request.ProductId, cancellationToken);
         var image = new ProductImage
@@ -55,9 +56,9 @@ public sealed class ProductImageService(
     {
         RequireAdministrator();
 
-        if (!await repository.ActiveProductExistsAsync(request.ProductId, cancellationToken))
+        if (!await repository.ProductExistsAsync(request.ProductId, cancellationToken))
         {
-            throw new CatalogNotFoundException("Không tìm thấy sản phẩm đang hoạt động.");
+            throw new CatalogNotFoundException("Không tìm thấy sản phẩm.");
         }
 
         await ValidateVariantAsync(request.VariantId, request.ProductId, cancellationToken);
@@ -111,11 +112,11 @@ public sealed class ProductImageService(
         Guid? variantId, Guid productId, CancellationToken cancellationToken)
     {
         if (variantId.HasValue &&
-            !await repository.ActiveVariantBelongsToProductAsync(
+            !await repository.VariantBelongsToProductAsync(
                 variantId.Value, productId, cancellationToken))
         {
             throw new ArgumentException(
-                "Biến thể phải tồn tại, đang hoạt động và thuộc đúng sản phẩm.",
+                "Biến thể phải tồn tại và thuộc đúng sản phẩm.",
                 nameof(variantId));
         }
     }

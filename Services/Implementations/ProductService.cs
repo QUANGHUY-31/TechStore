@@ -11,16 +11,17 @@ public sealed class ProductService(IProductRepository repository)
     : CatalogServiceBase, IProductService
 {
     public async Task<PagedResult<ProductResponse>> ListAsync(
-        PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken)
+        PagedQuery query, Guid? categoryId, Guid? brandId, string? status, CancellationToken cancellationToken, bool includeDescendants = false, bool admin = false)
     {
-        var result = await repository.ListAsync(query, categoryId, brandId, status, cancellationToken);
+        var result = await repository.ListAsync(query, categoryId, brandId, status, cancellationToken, includeDescendants, admin);
         return Page(new CatalogPageResult<ProductResponse>(
             result.Items.Select(ToResponse).ToArray(), result.TotalItems), query);
     }
 
-    public async Task<ProductResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ProductResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken, bool admin = false)
     {
-        var product = await repository.GetByIdAsync(id, cancellationToken);
+        var product = admin ? await repository.GetByIdAsync(id, cancellationToken)
+            : await repository.GetActiveByIdAsync(id, cancellationToken);
         return product is null ? null : ToResponse(product);
     }
 
@@ -108,13 +109,13 @@ public sealed class ProductService(IProductRepository repository)
     private async Task ValidateReferencesAsync(
         Guid categoryId, Guid brandId, CancellationToken cancellationToken)
     {
-        if (!await repository.ActiveCategoryExistsAsync(categoryId, cancellationToken))
+        if (!await repository.CategoryExistsAsync(categoryId, cancellationToken))
         {
-            throw new ArgumentException("Không tìm thấy danh mục đang hoạt động.", nameof(categoryId));
+            throw new ArgumentException("Không tìm thấy danh mục.", nameof(categoryId));
         }
-        if (!await repository.ActiveBrandExistsAsync(brandId, cancellationToken))
+        if (!await repository.BrandExistsAsync(brandId, cancellationToken))
         {
-            throw new ArgumentException("Không tìm thấy thương hiệu đang hoạt động.", nameof(brandId));
+            throw new ArgumentException("Không tìm thấy thương hiệu.", nameof(brandId));
         }
     }
 }

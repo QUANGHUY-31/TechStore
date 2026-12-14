@@ -60,23 +60,29 @@ public sealed class PaymentService(
                     $"Chưa đăng ký provider thanh toán {providerName}.");
             }
 
-            if (request.Method == PaymentMethod.Cod &&
-                order.Payments.Any(payment =>
-                    payment.Method == PaymentMethod.Cod &&
-                    payment.Status == PaymentStatus.Pending))
+            foreach (var pendingPayment in order.Payments.Where(
+                         payment => payment.Status == PaymentStatus.Pending))
             {
-                throw new PaymentConflictException(
-                    "Đơn hàng đã có giao dịch COD đang chờ xử lý.");
-            }
-
-            if (request.Method == PaymentMethod.Online &&
-                order.Payments.Any(payment =>
-                    payment.Method == PaymentMethod.Online &&
-                    payment.Provider == "VNPAY" &&
-                    payment.Status == PaymentStatus.Pending))
-            {
-                throw new PaymentConflictException(
-                    "Đơn hàng đã có giao dịch VNPAY đang chờ xử lý.");
+                pendingPayment.Status = PaymentStatus.Expired;
+                pendingPayment.UpdatedAt = now;
+                await repository.AddEventAsync(new PaymentEvent
+                {
+                    Id = Guid.NewGuid(),
+                    PaymentId = pendingPayment.Id,
+                    ProviderEventId = $"PAYMENT-SESSION-RESTARTED:{Guid.NewGuid():N}",
+                    EventType = "PAYMENT_SESSION_RESTARTED",
+                    SignatureValid = false,
+                    ProcessingStatus = "SUPERSEDED",
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        message = "Khách hàng khởi tạo lại phiên thanh toán",
+                        initiatedByUserId = userId,
+                        replacementMethod = request.Method.ToString(),
+                        occurredAtUtc = now
+                    }),
+                    ReceivedAt = now,
+                    ProcessedAt = now
+                }, ct);
             }
 
             var shippingFee = request.Method == PaymentMethod.Cod

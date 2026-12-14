@@ -12,25 +12,26 @@ public sealed class ProductVariantService(IProductVariantRepository repository)
     : CatalogServiceBase, IProductVariantService
 {
     public async Task<PagedResult<ProductVariantResponse>> ListAsync(
-        PagedQuery query, Guid? productId, string? status, CancellationToken cancellationToken)
+        PagedQuery query, Guid? productId, string? status, CancellationToken cancellationToken, bool admin = false)
     {
-        var result = await repository.ListAsync(query, productId, status, cancellationToken);
+        var result = await repository.ListAsync(query, productId, status, cancellationToken, admin);
         return Page(new CatalogPageResult<ProductVariantResponse>(
             result.Items.Select(ToResponse).ToArray(), result.TotalItems), query);
     }
 
-    public async Task<ProductVariantResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ProductVariantResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken, bool admin = false)
     {
-        var variant = await repository.GetByIdAsync(id, cancellationToken);
+        var variant = admin ? await repository.GetByIdAsync(id, cancellationToken)
+            : await repository.GetActiveByIdAsync(id, cancellationToken);
         return variant is null ? null : ToResponse(variant);
     }
 
     public async Task<ProductVariantResponse> CreateAsync(
         CreateProductVariantRequest request, CancellationToken cancellationToken)
     {
-        if (!await repository.ActiveProductExistsAsync(request.ProductId, cancellationToken))
+        if (!await repository.ProductExistsAsync(request.ProductId, cancellationToken))
         {
-            throw new ArgumentException("Không tìm thấy sản phẩm đang hoạt động.", nameof(request.ProductId));
+            throw new ArgumentException("Không tìm thấy sản phẩm.", nameof(request.ProductId));
         }
         var sku = RequiredTrimmed(request.Sku, nameof(request.Sku));
         if (await repository.SkuExistsAsync(sku, null, cancellationToken))

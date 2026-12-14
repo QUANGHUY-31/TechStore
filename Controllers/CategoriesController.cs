@@ -4,6 +4,8 @@ using TechStoreWebApi.DTOs.Catalog;
 using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.Services.Interfaces;
 
+using TechStoreWebApi.Helpers;
+
 namespace TechStoreWebApi.Controllers;
 
 [ApiController]
@@ -12,12 +14,38 @@ public sealed class CategoriesController(ICategoryService categoryService) : Con
 {
     [AllowAnonymous]
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(PagedResult<CategoryResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CategoryResponse>>> GetAll(
         [FromQuery] PagedQuery query,
         [FromQuery] Guid? parentId,
-        CancellationToken cancellationToken) =>
-        Ok(await categoryService.ListAsync(query, parentId, cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool includeHidden = false)
+    {
+        if (includeHidden)
+        {
+            if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+            if (!User.CanReadCatalog()) return Forbid();
+        }
+        return Ok(await categoryService.ListAsync(query, parentId, cancellationToken, admin: includeHidden));
+    }
+
+    [AllowAnonymous]
+    [HttpGet("tree")]
+    [ProducesResponseType(typeof(IReadOnlyList<CategoryTreeNode>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CategoryTreeNode>>> GetTree(CancellationToken cancellationToken) =>
+        Ok(await categoryService.GetTreeAsync(cancellationToken));
+
+    [AllowAnonymous]
+    [HttpGet("{id:guid}/breadcrumb")]
+    [ProducesResponseType(typeof(IReadOnlyList<CategoryBreadcrumbItem>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<CategoryBreadcrumbItem>>> GetBreadcrumb(Guid id, CancellationToken cancellationToken)
+    {
+        var breadcrumb = await categoryService.GetBreadcrumbAsync(id, cancellationToken);
+        return breadcrumb is null ? NotFound() : Ok(breadcrumb);
+    }
 
     [AllowAnonymous]
     [HttpGet("{id:guid}")]

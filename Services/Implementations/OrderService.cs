@@ -18,7 +18,8 @@ public sealed class OrderService(
     IOrderRepository repository,
     ICurrentUserService currentUserService,
     IShippingFeeCalculatorService shippingFeeCalculator,
-    IOrderInventoryService orderInventoryService) : IOrderService
+    IOrderInventoryService orderInventoryService,
+    INotificationWriter notifications) : IOrderService
 {
     private static readonly TimeSpan PaymentWindow = TimeSpan.FromMinutes(15);
 
@@ -175,6 +176,8 @@ public sealed class OrderService(
             await repository.AddAsync(order, ct);
             await repository.AddReservationsAsync(reservations, ct);
             await repository.AddInventoryTransactionsAsync(inventoryTransactions, ct);
+            await notifications.EnqueueAsync($"order-created:{order.Id}", "ORDER_CREATED",
+                "Có đơn hàng mới", $"Đơn {order.OrderCode} vừa được tạo — chờ thanh toán.", "Order", order.Id, ct);
             await repository.SaveChangesAsync(ct);
             return ToDetailResponse(order);
         }, cancellationToken);
@@ -192,9 +195,9 @@ public sealed class OrderService(
     public async Task<PagedResult<OrderResponse>> ListAllAsync(
         PagedQuery query, string? status, CancellationToken cancellationToken)
     {
-        if (!IsAdministrator())
+        if (!IsAdministrator() && !currentUserService.IsInRole("WAREHOUSE_STAFF"))
         {
-            throw new UnauthorizedAccessException("Chỉ quản trị viên mới được xem toàn bộ đơn hàng.");
+            throw new OrderForbiddenException("Tài khoản chưa được cấp quyền tra cứu đơn hàng.");
         }
 
         var parsedStatus = ParseOptionalStatus(status);
@@ -206,7 +209,7 @@ public sealed class OrderService(
         Guid id, CancellationToken cancellationToken)
     {
         var userId = RequireUserId();
-        var order = IsAdministrator()
+        var order = IsAdministrator() || currentUserService.IsInRole("WAREHOUSE_STAFF")
             ? await repository.GetByIdForReadAsync(id, cancellationToken)
             : await repository.GetByIdForCustomerReadAsync(id, userId, cancellationToken);
         return order is null ? null : ToDetailResponse(order);
@@ -255,12 +258,10 @@ public sealed class OrderService(
         Guid id, UpdateOrderStatusRequest request, CancellationToken cancellationToken) =>
         InTransactionAsync(async ct =>
         {
-            if (!IsAdministrator())
-            {
-                throw new UnauthorizedAccessException("Chỉ quản trị viên mới được cập nhật trạng thái.");
-            }
-
             var targetStatus = ParseRequiredStatus(request.Status);
+            var manager = IsAdministrator();
+            if (!manager && !(currentUserService.IsInRole("WAREHOUSE_STAFF") && targetStatus == OrderStatus.Packing))
+                throw new OrderForbiddenException("Nhân viên kho chỉ được chuyển đơn đã xác nhận sang đóng gói.");
             var order = await repository.GetTrackedByIdAsync(id, ct)
                 ?? throw new KeyNotFoundException("Không tìm thấy đơn hàng.");
             var currentStatus = order.Status;
@@ -273,6 +274,13 @@ public sealed class OrderService(
             var now = DateTime.UtcNow;
             var transactions = new List<InventoryTransaction>();
             var changedByUserId = RequireUserId();
+            if (targetStatus == OrderStatus.Returned &&
+                await repository.HasOpenReturnForOrderAsync(order.Id, ct))
+            {
+                throw new OrderConflictException(
+                    "Đơn hàng có phiếu trả đang xử lý; hãy hoàn tất luồng trả hàng để tránh hoàn kho trùng.");
+            }
+
             if (targetStatus == OrderStatus.Shipped)
             {
                 transactions.AddRange(orderInventoryService.ConsumeReservations(
@@ -296,7 +304,7 @@ public sealed class OrderService(
             }
 
             order.StatusHistories.Add(CreateStatusHistory(
-                order.Id, currentStatus, targetStatus, changedByUserId, "ADMIN",
+                order.Id, currentStatus, targetStatus, changedByUserId, manager ? "ADMIN" : "WAREHOUSE_STAFF",
                 NormalizeOptional(request.Note), now));
             if (transactions.Count > 0)
             {
@@ -660,7 +668,8 @@ public sealed class OrderService(
                     history.Source,
                     history.Note,
                     AsUtcOffset(history.CreatedAt)))
-                .ToArray());
+                .ToArray(),
+            order.Payments.FirstOrDefault()?.Status.ToString());
 
     private static DateTimeOffset? AsUtcOffset(DateTime? value) =>
         value.HasValue ? AsUtcOffset(value.Value) : null;

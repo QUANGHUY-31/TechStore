@@ -40,7 +40,7 @@ public sealed class ShipmentService(
         CancellationToken cancellationToken) =>
         repository.ExecuteInTransactionAsync(async ct =>
         {
-            RequireShipperOrAdmin();
+            RequireShipmentOperator(allowWarehouse: true);
             var order = await repository.GetOrderTrackedForShipmentAsync(
                 request.OrderId, ct)
                 ?? throw new ShippingNotFoundException(
@@ -82,7 +82,7 @@ public sealed class ShipmentService(
         var provider = GetProvider("GHN");
         var shipment = await repository.ExecuteInTransactionAsync(async ct =>
         {
-            RequireShipperOrAdmin();
+            RequireShipmentOperator(allowWarehouse: true);
             var order = await repository.GetOrderTrackedForShipmentAsync(
                 request.OrderId, ct)
                 ?? throw new ShippingNotFoundException(
@@ -149,7 +149,7 @@ public sealed class ShipmentService(
         string? status,
         CancellationToken cancellationToken)
     {
-        RequireShipperOrAdmin();
+        RequireShipmentOperator(allowWarehouse: true);
 
         ShipmentStatus? parsedStatus = null;
         if (!string.IsNullOrWhiteSpace(status))
@@ -265,7 +265,7 @@ public sealed class ShipmentService(
         CancellationToken cancellationToken) =>
         repository.ExecuteInTransactionAsync(async ct =>
         {
-            RequireShipperOrAdmin();
+            RequireShipmentOperator(allowWarehouse: false);
             var targetStatus = ParseStatus(request.Status);
             if (targetStatus == ShipmentStatus.Cancelled)
             {
@@ -713,7 +713,7 @@ public sealed class ShipmentService(
         Guid orderId,
         CancellationToken cancellationToken)
     {
-        if (IsShipperOrAdmin())
+        if (IsShipperOrAdmin() || currentUserService.IsInRole("WAREHOUSE_STAFF"))
         {
             return;
         }
@@ -1015,9 +1015,9 @@ public sealed class ShipmentService(
         currentUserService.IsInRole("ADMIN") ||
         currentUserService.IsInRole("SHIPPER");
 
-    private void RequireShipperOrAdmin()
+    private void RequireShipmentOperator(bool allowWarehouse)
     {
-        if (!IsShipperOrAdmin())
+        if (!IsShipperOrAdmin() && !(allowWarehouse && currentUserService.IsInRole("WAREHOUSE_STAFF")))
         {
             throw new ShippingForbiddenException(
                 "Chỉ quản trị viên hoặc nhân viên giao hàng mới được thao tác vận đơn.");
@@ -1043,12 +1043,11 @@ public sealed class ShipmentService(
         ?? throw new UnauthorizedAccessException(
             "Không thể xác định người dùng hiện tại.");
 
-    private string GetActorSource() =>
-        currentUserService.IsInRole("SHIPPER") &&
-        !currentUserService.IsInRole("OWNER") &&
-        !currentUserService.IsInRole("ADMIN")
-            ? "SHIPPER"
-            : "ADMIN";
+    private string GetActorSource()
+    {
+        if (currentUserService.IsInRole("OWNER") || currentUserService.IsInRole("ADMIN")) return "ADMIN";
+        return currentUserService.IsInRole("SHIPPER") ? "SHIPPER" : "WAREHOUSE_STAFF";
+    }
 
     private static string? NormalizeOptional(string? value)
     {

@@ -16,6 +16,7 @@ namespace TechStoreWebApi.Data.Configurations
             builder.Property(returnRequest => returnRequest.RequestedByUserId).HasColumnName("requested_by_user_id").HasColumnType("uniqueidentifier").IsRequired();
             builder.Property(returnRequest => returnRequest.Status).HasColumnName("status").HasConversion(status => status.ToString().ToUpperInvariant(), value => Enum.Parse<ReturnStatus>(value, true)).HasMaxLength(20).IsUnicode(false).IsRequired();
             builder.Property(returnRequest => returnRequest.Reason).HasColumnName("reason").HasColumnType("nvarchar(max)").IsRequired();
+            builder.Property(returnRequest => returnRequest.RejectionReason).HasColumnName("rejection_reason").HasColumnType("nvarchar(max)");
             builder.Property(returnRequest => returnRequest.ApprovedByUserId).HasColumnName("approved_by_user_id").HasColumnType("uniqueidentifier");
             builder.Property(returnRequest => returnRequest.RequestedAt).HasColumnName("requested_at").HasColumnType("datetime2").IsRequired();
             builder.Property(returnRequest => returnRequest.ApprovedAt).HasColumnName("approved_at").HasColumnType("datetime2");

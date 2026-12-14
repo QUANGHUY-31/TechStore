@@ -5,6 +5,8 @@ using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Shipping;
 using TechStoreWebApi.Services.Interfaces;
 
+using TechStoreWebApi.Helpers;
+
 namespace TechStoreWebApi.Controllers;
 
 [ApiController]
@@ -12,7 +14,7 @@ namespace TechStoreWebApi.Controllers;
 public sealed class ShipmentsController(IShipmentService shipmentService) : ControllerBase
 {
     [HttpPost]
-    [Authorize(Roles = "OWNER,ADMIN,SHIPPER")]
+    [Authorize(Roles = StaffAccess.WarehouseRoles + ",SHIPPER")]
     [ProducesResponseType(typeof(ShipmentDetailResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -33,7 +35,7 @@ public sealed class ShipmentsController(IShipmentService shipmentService) : Cont
     }
 
     [HttpGet]
-    [Authorize(Roles = "OWNER,ADMIN,SHIPPER")]
+    [Authorize(Roles = StaffAccess.WarehouseRoles + ",SHIPPER")]
     [ProducesResponseType(typeof(PagedResult<ShipmentDetailResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]

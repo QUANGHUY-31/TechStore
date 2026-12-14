@@ -10,12 +10,30 @@ namespace TechStoreWebApi.Repositories.Implementations;
 public sealed class CategoryRepository(AppDbContext dbContext)
     : CatalogRepositoryBase(dbContext), ICategoryRepository
 {
-    public async Task<CatalogPageResult<Category>> ListAsync(
-        PagedQuery query, Guid? parentId, CancellationToken cancellationToken)
+    public async Task<T> ExecuteHierarchyMutationAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
-        var categories = DbContext.Categories.AsNoTracking()
-            .Where(category => category.Status == "ACTIVE" &&
-                (category.ParentId == null || category.Parent!.Status == "ACTIVE"));
+        await using var transaction = await DbContext.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+        // Serialize hierarchy writers before checking parents, preventing concurrent A->B / B->A cycles.
+        await DbContext.Categories.FromSqlRaw("SELECT * FROM categories WITH (UPDLOCK, HOLDLOCK)")
+            .AsNoTracking().ToListAsync(cancellationToken);
+        var result = await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<IReadOnlyList<Category>> GetAllAsync(CancellationToken cancellationToken) =>
+        await DbContext.Categories.AsNoTracking().ToListAsync(cancellationToken);
+
+    public async Task<CatalogPageResult<Category>> ListAsync(
+        PagedQuery query, Guid? parentId, CancellationToken cancellationToken, bool admin = false)
+    {
+        var categories = DbContext.Categories.AsNoTracking();
+        if (!admin)
+        {
+            var visible = (await LoadHierarchyAsync(cancellationToken)).VisibleIds().ToArray();
+            categories = categories.Where(c => visible.Contains(c.Id));
+        }
         if (parentId.HasValue)
         {
             categories = categories.Where(category => category.ParentId == parentId.Value);
@@ -35,21 +53,25 @@ public sealed class CategoryRepository(AppDbContext dbContext)
             ("createdat", true) => categories.OrderByDescending(category => category.CreatedAt),
             ("updatedat", false) => categories.OrderBy(category => category.UpdatedAt),
             ("updatedat", true) => categories.OrderByDescending(category => category.UpdatedAt),
-            (_, true) => categories.OrderByDescending(category => category.Name),
-            _ => categories.OrderBy(category => category.Name)
+            ("name", true) => categories.OrderByDescending(category => category.Name),
+            ("name", false) => categories.OrderBy(category => category.Name),
+            (_, true) => categories.OrderByDescending(category => category.SortOrder).ThenBy(category => category.Name),
+            _ => categories.OrderBy(category => category.SortOrder).ThenBy(category => category.Name)
         };
+        categories = ((IOrderedQueryable<Category>)categories).ThenBy(c => c.Id);
         var totalItems = await categories.CountAsync(cancellationToken);
         var items = await categories
-            .Skip((query.PageNumber - 1) * query.PageSize)
+            .Skip((int)Math.Min((long)(query.PageNumber - 1) * query.PageSize, int.MaxValue))
             .Take(query.PageSize)
             .ToListAsync(cancellationToken);
         return CreatePage(items, totalItems);
     }
 
-    public Task<Category?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken) =>
-        DbContext.Categories.AsNoTracking()
-            .FirstOrDefaultAsync(category => category.Id == id && category.Status == "ACTIVE" &&
-                (category.ParentId == null || category.Parent!.Status == "ACTIVE"), cancellationToken);
+    public async Task<Category?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var hierarchy = await LoadHierarchyAsync(cancellationToken);
+        return hierarchy.VisibleIds().Contains(id) ? hierarchy.Categories.First(c => c.Id == id) : null;
+    }
 
     public Task<Category?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
         DbContext.Categories.FirstOrDefaultAsync(category => category.Id == id, cancellationToken);
@@ -58,15 +80,6 @@ public sealed class CategoryRepository(AppDbContext dbContext)
         DbContext.Categories.AnyAsync(category =>
             category.Slug == slug && (!exceptId.HasValue || category.Id != exceptId.Value),
             cancellationToken);
-
-    public Task<bool> IsActiveParentAsync(Guid id, CancellationToken cancellationToken) =>
-        DbContext.Categories.AnyAsync(category => category.Id == id && category.Status == "ACTIVE", cancellationToken);
-
-    public Task<Guid?> GetParentIdAsync(Guid id, CancellationToken cancellationToken) =>
-        DbContext.Categories.AsNoTracking()
-            .Where(category => category.Id == id)
-            .Select(category => category.ParentId)
-            .FirstOrDefaultAsync(cancellationToken);
 
     public Task AddAsync(Category category, CancellationToken cancellationToken) =>
         DbContext.Categories.AddAsync(category, cancellationToken).AsTask();

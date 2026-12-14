@@ -3,8 +3,8 @@
     public enum ShipmentStatus
     {
         Created = 1, // Tạo đơn hàng
-        ReadyForPickup = 2, // Đang giao hàng
-        PickedUp = 3, // Đã nhận hàng
+        ReadyForPickup = 2, // Đã tạo đơn, chờ lấy hàng
+        PickedUp = 3, // Đã lấy hàng
         InTransit = 4, // Đang vận chuyển
         Delivering = 5, // Đang giao hàng
         Delivered = 6, // Đã giao hàng

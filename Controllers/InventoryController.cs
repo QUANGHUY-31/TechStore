@@ -4,11 +4,13 @@ using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.DTOs.Inventory;
 using TechStoreWebApi.Services.Interfaces;
 
+using TechStoreWebApi.Helpers;
+
 namespace TechStoreWebApi.Controllers;
 
 [ApiController]
 [Route("api/v1/inventory")]
-[Authorize(Roles = "OWNER,ADMIN")]
+[Authorize(Roles = StaffAccess.WarehouseRoles)]
 public sealed class InventoryController(IInventoryService inventoryService) : ControllerBase
 {
     [HttpGet]
@@ -33,6 +35,7 @@ public sealed class InventoryController(IInventoryService inventoryService) : Co
         CancellationToken cancellationToken) =>
         Ok(await inventoryService.GetByVariantIdAsync(variantId, cancellationToken));
 
+    [Authorize(Roles = "OWNER,ADMIN")]
     [HttpPost("adjust")]
     [ProducesResponseType(typeof(InventoryDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]

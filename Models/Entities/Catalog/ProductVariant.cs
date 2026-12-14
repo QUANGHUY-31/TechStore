@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using TechStoreWebApi.Models.Entities.Chat;
 namespace TechStoreWebApi.Models.Entities.Catalog
 {
     public class ProductVariant
@@ -29,6 +30,8 @@ namespace TechStoreWebApi.Models.Entities.Catalog
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         public Product Product { get; set; } = null!;
+
+        public ICollection<ChatMessage> ChatMessages { get; set; } = new List<ChatMessage>();
 
         public ICollection<VariantSpecification> Specifications { get; set; } = new List<VariantSpecification>();
 

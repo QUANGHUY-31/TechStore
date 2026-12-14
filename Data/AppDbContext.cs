@@ -8,6 +8,7 @@ using TechStoreWebApi.Models.Entities.Shipping;
 using TechStoreWebApi.Models.Entities.Inventory;
 using TechStoreWebApi.Models.Entities.Supplier;
 using TechStoreWebApi.Models.Entities.Return;
+using TechStoreWebApi.Models.Entities.Chat;
 
 using CartEntity = TechStoreWebApi.Models.Entities.Cart.Cart;
 using OrderEntity = TechStoreWebApi.Models.Entities.Order.Order;
@@ -78,6 +79,13 @@ namespace TechStoreWebApi.Data
         // Return
         public DbSet<ReturnEntity> Returns => Set<ReturnEntity>();
         public DbSet<ReturnItem> ReturnItems => Set<ReturnItem>();
+
+        // Chat
+        public DbSet<Conversation> Conversations => Set<Conversation>();
+        public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
+        public DbSet<TechStoreWebApi.Models.Entities.Notification.Notification> Notifications => Set<TechStoreWebApi.Models.Entities.Notification.Notification>();
+        public DbSet<TechStoreWebApi.Models.Entities.Notification.NotificationRecipient> NotificationRecipients => Set<TechStoreWebApi.Models.Entities.Notification.NotificationRecipient>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

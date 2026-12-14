@@ -20,4 +20,5 @@ public sealed record OrderDetailResponse(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<OrderItemResponse> Items,
     OrderShippingAddressResponse ShippingAddress,
-    IReadOnlyList<OrderStatusHistoryResponse> StatusHistory);
+    IReadOnlyList<OrderStatusHistoryResponse> StatusHistory,
+    string? PaymentStatus = null);

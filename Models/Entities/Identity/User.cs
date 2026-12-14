@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System;
 using TechStoreWebApi.Models.Enums;
+using TechStoreWebApi.Models.Entities.Chat;
 
 namespace TechStoreWebApi.Models.Entities.Identity
 {
@@ -23,6 +24,10 @@ namespace TechStoreWebApi.Models.Entities.Identity
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? LastLoginAt { get; set; }
+
+        public ICollection<Conversation> Conversations { get; set; } = new List<Conversation>();
+
+        public ICollection<ChatMessage> ChatMessages { get; set; } = new List<ChatMessage>();
 
         public ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
 

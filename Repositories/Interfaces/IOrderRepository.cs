@@ -29,6 +29,8 @@ public interface IOrderRepository
     Task<Order?> GetByIdForCustomerReadAsync(
         Guid id, Guid customerId, CancellationToken cancellationToken);
     Task<Order?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<bool> HasOpenReturnForOrderAsync(Guid orderId, CancellationToken cancellationToken);
     Task<List<Order>> GetExpiredPendingOrdersTrackedAsync(
         DateTime utcNow, CancellationToken cancellationToken);
     Task AddAsync(Order order, CancellationToken cancellationToken);

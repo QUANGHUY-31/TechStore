@@ -11,21 +11,15 @@ public sealed class VariantSpecificationRepository(AppDbContext dbContext)
     : CatalogRepositoryBase(dbContext), IVariantSpecificationRepository
 {
     public async Task<CatalogPageResult<VariantSpecification>> ListAsync(
-        PagedQuery query, Guid? variantId, CancellationToken cancellationToken)
+        PagedQuery query, Guid? variantId, CancellationToken cancellationToken, bool admin = false)
     {
         var specifications = DbContext.VariantSpecifications.AsNoTracking();
-        if (variantId.HasValue)
+        if (!admin)
         {
-            specifications = specifications.Where(
-                specification => specification.VariantId == variantId.Value);
+            var publicProducts = await PublicProductsAsync(cancellationToken);
+            specifications = specifications.Where(specification => specification.Variant.Status == "ACTIVE" && publicProducts.Any(p => p.Id == specification.Variant.ProductId));
         }
-        else
-        {
-            specifications = specifications.Where(specification => specification.Variant.Status == "ACTIVE" &&
-                specification.Variant.Product.Status == "ACTIVE" &&
-                specification.Variant.Product.Category.Status == "ACTIVE" &&
-                specification.Variant.Product.Brand.Status == "ACTIVE");
-        }
+        if (variantId.HasValue) specifications = specifications.Where(specification => specification.VariantId == variantId.Value);
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
             var search = query.SearchTerm.Trim();
@@ -40,27 +34,27 @@ public sealed class VariantSpecificationRepository(AppDbContext dbContext)
             _ => specifications.OrderBy(specification => specification.SpecName)
         };
         var totalItems = await specifications.CountAsync(cancellationToken);
-        var items = await specifications.Skip((query.PageNumber - 1) * query.PageSize)
+        var items = await specifications.Skip((int)Math.Min((long)(query.PageNumber - 1) * query.PageSize, int.MaxValue))
             .Take(query.PageSize).ToListAsync(cancellationToken);
         return CreatePage(items, totalItems);
     }
 
-    public Task<VariantSpecification?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken) =>
-        DbContext.VariantSpecifications.AsNoTracking().FirstOrDefaultAsync(specification =>
-            specification.Id == id && specification.Variant.Status == "ACTIVE" &&
-            specification.Variant.Product.Status == "ACTIVE" &&
-            specification.Variant.Product.Category.Status == "ACTIVE" &&
-            specification.Variant.Product.Brand.Status == "ACTIVE", cancellationToken);
+    public async Task<VariantSpecification?> GetActiveByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var publicProducts = await PublicProductsAsync(cancellationToken);
+        return await DbContext.VariantSpecifications.AsNoTracking().FirstOrDefaultAsync(specification =>
+            specification.Id == id && specification.Variant.Status == "ACTIVE" && publicProducts.Any(p => p.Id == specification.Variant.ProductId), cancellationToken);
+    }
+
+    public Task<VariantSpecification?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        DbContext.VariantSpecifications.AsNoTracking().FirstOrDefaultAsync(specification => specification.Id == id, cancellationToken);
 
     public Task<VariantSpecification?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
         DbContext.VariantSpecifications.FirstOrDefaultAsync(
             specification => specification.Id == id, cancellationToken);
 
-    public Task<bool> ActiveVariantExistsAsync(Guid id, CancellationToken cancellationToken) =>
-        DbContext.ProductVariants.AnyAsync(variant => variant.Id == id &&
-            variant.Status == "ACTIVE" && variant.Product.Status == "ACTIVE" &&
-            variant.Product.Category.Status == "ACTIVE" &&
-            variant.Product.Brand.Status == "ACTIVE", cancellationToken);
+    public Task<bool> VariantExistsAsync(Guid id, CancellationToken cancellationToken) =>
+        DbContext.ProductVariants.AnyAsync(variant => variant.Id == id, cancellationToken);
 
     public Task<bool> NameExistsAsync(
         Guid variantId, string name, Guid? exceptId, CancellationToken cancellationToken) =>

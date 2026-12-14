@@ -132,7 +132,7 @@ public abstract class CatalogServiceBase
 
     protected static CategoryResponse ToResponse(Category category) =>
         new(category.Id, category.Name, category.Slug, category.ParentId, category.Status,
-            ToUtcOffset(category.CreatedAt), ToUtcOffset(category.UpdatedAt));
+            ToUtcOffset(category.CreatedAt), ToUtcOffset(category.UpdatedAt), category.SortOrder);
 
     protected static BrandResponse ToResponse(Brand brand) =>
         new(brand.Id, brand.Name, brand.Slug, brand.LogoUrl, brand.Status,

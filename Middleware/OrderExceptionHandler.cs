@@ -32,6 +32,7 @@ public sealed class OrderExceptionHandler(ILogger<OrderExceptionHandler> logger)
 
         var (statusCode, title) = exception switch
         {
+            OrderForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             OrderConflictException => (StatusCodes.Status409Conflict, "Order conflict"),
             KeyNotFoundException => (StatusCodes.Status404NotFound, "Order not found"),
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),

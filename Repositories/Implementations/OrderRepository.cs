@@ -88,6 +88,9 @@ public sealed class OrderRepository(AppDbContext dbContext) : IOrderRepository
     public Task<Order?> GetTrackedByIdAsync(
         Guid id, CancellationToken cancellationToken) =>
         dbContext.Orders
+            .Include(order => order.Payments
+                .OrderByDescending(p => p.Status == PaymentStatus.Paid || p.Status == PaymentStatus.Refunded)
+                .ThenByDescending(p => p.UpdatedAt).ThenByDescending(p => p.Id).Take(1))
             .Include(order => order.Items)
             .Include(order => order.ShippingAddress)
             .Include(order => order.StatusHistories)
@@ -95,6 +98,14 @@ public sealed class OrderRepository(AppDbContext dbContext) : IOrderRepository
                 .ThenInclude(reservation => reservation.Variant)
                     .ThenInclude(variant => variant.Inventory)
             .FirstOrDefaultAsync(order => order.Id == id, cancellationToken);
+
+    public Task<bool> HasOpenReturnForOrderAsync(
+        Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Returns.AsNoTracking().AnyAsync(returnRequest =>
+            returnRequest.OrderId == orderId &&
+            returnRequest.Status != ReturnStatus.Rejected &&
+            returnRequest.Status != ReturnStatus.Completed,
+            cancellationToken);
 
     public Task<List<Order>> GetExpiredPendingOrdersTrackedAsync(
         DateTime utcNow, CancellationToken cancellationToken) =>
@@ -141,6 +152,9 @@ public sealed class OrderRepository(AppDbContext dbContext) : IOrderRepository
 
     private static IQueryable<Order> IncludeOrderDetails(IQueryable<Order> orders) =>
         orders
+            .Include(order => order.Payments
+                .OrderByDescending(p => p.Status == PaymentStatus.Paid || p.Status == PaymentStatus.Refunded)
+                .ThenByDescending(p => p.UpdatedAt).ThenByDescending(p => p.Id).Take(1))
             .Include(order => order.Items)
             .Include(order => order.ShippingAddress)
             .Include(order => order.StatusHistories);

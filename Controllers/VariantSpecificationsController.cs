@@ -4,6 +4,8 @@ using TechStoreWebApi.DTOs.Catalog;
 using TechStoreWebApi.DTOs.Common;
 using TechStoreWebApi.Services.Interfaces;
 
+using TechStoreWebApi.Helpers;
+
 namespace TechStoreWebApi.Controllers;
 
 [ApiController]
@@ -13,12 +15,22 @@ public sealed class VariantSpecificationsController(
 {
     [AllowAnonymous]
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(PagedResult<VariantSpecificationResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<VariantSpecificationResponse>>> GetAll(
         [FromQuery] PagedQuery query,
         [FromQuery] Guid? variantId,
-        CancellationToken cancellationToken) =>
-        Ok(await variantSpecificationService.ListAsync(query, variantId, cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool includeHidden = false)
+    {
+        if (includeHidden)
+        {
+            if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+            if (!User.CanReadCatalog()) return Forbid();
+        }
+        return Ok(await variantSpecificationService.ListAsync(query, variantId, cancellationToken, admin: includeHidden));
+    }
 
     [AllowAnonymous]
     [HttpGet("{id:guid}")]

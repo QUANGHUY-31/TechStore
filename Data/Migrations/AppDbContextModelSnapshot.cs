@@ -184,6 +184,12 @@ namespace TechStoreWebApi.Data.Migrations
                         .HasColumnType("varchar(180)")
                         .HasColumnName("slug");
 
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -204,8 +210,15 @@ namespace TechStoreWebApi.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_categories_slug");
 
+                    b.HasIndex("ParentId", "SortOrder")
+                        .HasDatabaseName("ix_categories_parent_sort_order");
+
                     b.ToTable("categories", null, t =>
                         {
+                            t.HasCheckConstraint("ck_categories_parent_not_self", "[parent_id] IS NULL OR [parent_id] <> [id]");
+
+                            t.HasCheckConstraint("ck_categories_sort_order", "[sort_order] >= 0");
+
                             t.HasCheckConstraint("ck_categories_status", "[status] IN ('ACTIVE', 'INACTIVE')");
                         });
                 });
@@ -439,6 +452,129 @@ namespace TechStoreWebApi.Data.Migrations
                         .HasDatabaseName("ux_variant_specifications_variant_id_spec_name");
 
                     b.ToTable("variant_specifications", (string)null);
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Chat.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("attachment_url");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<Guid?>("ProductVariantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_variant_id");
+
+                    b.Property<Guid?>("SenderId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("sender_id");
+
+                    b.Property<string>("SenderRole")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("sender_role");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductVariantId")
+                        .HasDatabaseName("ix_chat_messages_product_variant_id");
+
+                    b.HasIndex("SenderId")
+                        .HasDatabaseName("ix_chat_messages_sender_id");
+
+                    b.HasIndex("ConversationId", "SentAt")
+                        .HasDatabaseName("ix_chat_messages_conversation_id_sent_at");
+
+                    b.ToTable("chat_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_messages_sender_role", "[sender_role] IN ('CUSTOMER', 'ADMIN', 'AI', 'SYSTEM')");
+                        });
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Chat.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("customer_id");
+
+                    b.Property<bool>("IsReadByAdmin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_read_by_admin");
+
+                    b.Property<string>("LastMessage")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("last_message");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("AI_AUTO")
+                        .HasColumnName("mode");
+
+                    b.Property<Guid?>("PendingAiMessageId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("pending_ai_message_id");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("revision");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PendingAiMessageId")
+                        .HasDatabaseName("ix_conversations_pending_ai_message_id")
+                        .HasFilter("[pending_ai_message_id] IS NOT NULL");
+
+                    b.HasIndex("CustomerId", "UpdatedAt")
+                        .HasDatabaseName("ix_conversations_customer_id_updated_at");
+
+                    b.HasIndex("IsReadByAdmin", "UpdatedAt")
+                        .HasDatabaseName("ix_conversations_is_read_by_admin_updated_at");
+
+                    b.HasIndex("Mode", "UpdatedAt")
+                        .HasDatabaseName("ix_conversations_mode_updated_at");
+
+                    b.ToTable("conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conversations_mode", "[mode] IN ('AI_AUTO', 'HUMAN_WAITING', 'HUMAN_ACTIVE')");
+                        });
                 });
 
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Identity.Address", b =>
@@ -791,6 +927,82 @@ namespace TechStoreWebApi.Data.Migrations
                         .HasDatabaseName("ix_inventory_transactions_variant_id_created_at");
 
                     b.ToTable("inventory_transactions", (string)null);
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Notification.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedAt", "Id");
+
+                    b.ToTable("notifications", (string)null);
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Notification.NotificationRecipient", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("NotificationId", "UserId");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasFilter("[SentAt] IS NULL");
+
+                    b.HasIndex("UserId", "ReadAt");
+
+                    b.ToTable("notification_recipients", (string)null);
                 });
 
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Order.Order", b =>
@@ -1253,6 +1465,10 @@ namespace TechStoreWebApi.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("received_at");
 
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("rejection_reason");
+
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("requested_at");
@@ -1709,6 +1925,42 @@ namespace TechStoreWebApi.Data.Migrations
                     b.Navigation("Variant");
                 });
 
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Chat.ChatMessage", b =>
+                {
+                    b.HasOne("TechStoreWebApi.Models.Entities.Chat.Conversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TechStoreWebApi.Models.Entities.Catalog.ProductVariant", "ProductVariant")
+                        .WithMany("ChatMessages")
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TechStoreWebApi.Models.Entities.Identity.User", "Sender")
+                        .WithMany("ChatMessages")
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("ProductVariant");
+
+                    b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Chat.Conversation", b =>
+                {
+                    b.HasOne("TechStoreWebApi.Models.Entities.Identity.User", "Customer")
+                        .WithMany("Conversations")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Identity.Address", b =>
                 {
                     b.HasOne("TechStoreWebApi.Models.Entities.Identity.User", "User")
@@ -1807,6 +2059,23 @@ namespace TechStoreWebApi.Data.Migrations
                     b.Navigation("Order");
 
                     b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Notification.NotificationRecipient", b =>
+                {
+                    b.HasOne("TechStoreWebApi.Models.Entities.Notification.Notification", "Notification")
+                        .WithMany("Recipients")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TechStoreWebApi.Models.Entities.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
                 });
 
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Order.Order", b =>
@@ -2023,6 +2292,8 @@ namespace TechStoreWebApi.Data.Migrations
                 {
                     b.Navigation("CartItems");
 
+                    b.Navigation("ChatMessages");
+
                     b.Navigation("GoodsReceiptItems");
 
                     b.Navigation("Images");
@@ -2039,6 +2310,11 @@ namespace TechStoreWebApi.Data.Migrations
                     b.Navigation("Specifications");
                 });
 
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Chat.Conversation", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Identity.Role", b =>
                 {
                     b.Navigation("UserRoles");
@@ -2052,6 +2328,10 @@ namespace TechStoreWebApi.Data.Migrations
 
                     b.Navigation("Carts");
 
+                    b.Navigation("ChatMessages");
+
+                    b.Navigation("Conversations");
+
                     b.Navigation("GoodsReceipts");
 
                     b.Navigation("InventoryTransactions");
@@ -2063,6 +2343,11 @@ namespace TechStoreWebApi.Data.Migrations
                     b.Navigation("RequestedReturns");
 
                     b.Navigation("UserRoles");
+                });
+
+            modelBuilder.Entity("TechStoreWebApi.Models.Entities.Notification.Notification", b =>
+                {
+                    b.Navigation("Recipients");
                 });
 
             modelBuilder.Entity("TechStoreWebApi.Models.Entities.Order.Order", b =>
